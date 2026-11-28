@@ -29,6 +29,31 @@ describe('scripture references', () => {
     expect(parseReference(books, 'John 3:18-16')).toBeNull()
   })
 
+  it('matches roman-numeral book names used by most translations', () => {
+    const roman = [
+      { name: 'I Samuel', abbrev: '1Sam' },
+      { name: 'Isaiah', abbrev: 'Isa' },
+      { name: 'II Corinthians', abbrev: '2Cor' },
+      { name: 'II Timothy', abbrev: '2Tim' },
+      { name: 'III John', abbrev: '3John' },
+      { name: 'John', abbrev: 'John' },
+      { name: 'Revelation of John', abbrev: 'Rev' },
+      { name: 'Psalms', abbrev: 'Ps' }
+    ]
+    expect(parseReference(roman, '1 Samuel 17')?.book).toBe(0)
+    expect(parseReference(roman, 'Isaiah 53:5')).toEqual({ book: 1, chapter: 53, verseStart: 5, verseEnd: 5 })
+    expect(parseReference(roman, 'Isa 53')?.book).toBe(1)
+    expect(parseReference(roman, 'Isaias 53:5')?.book).toBe(1)
+    expect(parseReference(roman, '2 Corinthians 5:17')?.book).toBe(2)
+    expect(parseReference(roman, 'II Cor 5:17')?.book).toBe(2)
+    expect(parseReference(roman, '2 Timothy 3:16')?.book).toBe(3)
+    expect(parseReference(roman, '3 John 1:2')?.book).toBe(4)
+    expect(parseReference(roman, 'Revelation 3:20')?.book).toBe(6)
+    expect(parseReference(roman, 'Juan 3:16')?.book).toBe(5)
+    expect(parseReference(roman, 'Mga Awit 23')?.book).toBe(7)
+    expect(parseReference(roman, 'John 3 16')).toEqual({ book: 5, chapter: 3, verseStart: 16, verseEnd: 16 })
+  })
+
   it('formats verse lists compactly', () => {
     expect(formatReference('John', 3, [16])).toBe('John 3:16')
     expect(formatReference('John', 3, [18, 16, 17])).toBe('John 3:16–18')

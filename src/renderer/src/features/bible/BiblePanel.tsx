@@ -141,7 +141,12 @@ export function BiblePanel(): ReactElement {
 
   const runSearch = (): void => {
     if (!bible || !query.trim()) return setResults(null)
-    void window.bhcf.bible.search(bible.id, query, 300).then(setResults)
+    // A reference typed into the search box ("John 3:16") goes straight to the verse.
+    if (/\d/.test(query) && parseReference(books, query)) return goTo(query)
+    void window.bhcf.bible
+      .search(bible.id, query, 300)
+      .then(setResults)
+      .catch((err: unknown) => toast.error('Search failed', errorMessage(err)))
   }
 
   const clickVerse = (e: React.MouseEvent, v: number): void => {

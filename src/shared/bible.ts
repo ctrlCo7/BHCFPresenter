@@ -65,36 +65,134 @@ const ALIASES: Record<string, string> = {
   jas: 'james',
   jud: 'jude',
   jdg: 'judges',
-  judg: 'judges'
+  judg: 'judges',
+  isa: 'isaiah',
+  // Tagalog / Cebuano book names
+  exodo: 'exodus',
+  levitico: 'leviticus',
+  bilang: 'numbers',
+  deuteronomio: 'deuteronomy',
+  josue: 'joshua',
+  hukom: 'judges',
+  mgahukom: 'judges',
+  hari: 'kings',
+  mgahari: 'kings',
+  cronica: 'chronicles',
+  cronicas: 'chronicles',
+  kronika: 'chronicles',
+  nehemias: 'nehemiah',
+  ester: 'esther',
+  awit: 'psalms',
+  mgaawit: 'psalms',
+  salmo: 'psalms',
+  salmos: 'psalms',
+  kawikaan: 'proverbs',
+  mgakawikaan: 'proverbs',
+  proverbio: 'proverbs',
+  mgaproverbio: 'proverbs',
+  eclesiastes: 'ecclesiastes',
+  mangangaral: 'ecclesiastes',
+  awitngmgaawit: 'songofsolomon',
+  awitnisolomon: 'songofsolomon',
+  isaias: 'isaiah',
+  jeremias: 'jeremiah',
+  panaghoy: 'lamentations',
+  mgapanaghoy: 'lamentations',
+  ezequiel: 'ezekiel',
+  oseas: 'hosea',
+  abdias: 'obadiah',
+  jonas: 'jonah',
+  miqueas: 'micah',
+  mikas: 'micah',
+  habacuc: 'habakkuk',
+  sofonias: 'zephaniah',
+  hageo: 'haggai',
+  zacarias: 'zechariah',
+  malakias: 'malachi',
+  mateo: 'matthew',
+  marcos: 'mark',
+  markos: 'mark',
+  lucas: 'luke',
+  juan: 'john',
+  gawa: 'acts',
+  mgagawa: 'acts',
+  buhat: 'acts',
+  mgabuhat: 'acts',
+  roma: 'romans',
+  romano: 'romans',
+  corinto: 'corinthians',
+  korinto: 'corinthians',
+  galacia: 'galatians',
+  efeso: 'ephesians',
+  filipos: 'philippians',
+  colosas: 'colossians',
+  tesalonica: 'thessalonians',
+  timoteo: 'timothy',
+  tito: 'titus',
+  filemon: 'philemon',
+  hebreo: 'hebrews',
+  mgahebreo: 'hebrews',
+  santiago: 'james',
+  pedro: 'peter',
+  judas: 'jude',
+  pahayag: 'revelation',
+  pinadayag: 'revelation'
 }
 
-const key = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+/** Lower-cases and strips accents and everything but letters and digits. */
+const flat = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+
+/**
+ * Canonical form of a book name, used for both what the user types and the names in the
+ * Bible file, so "I Corinthians", "1st Corinthians" and "1 Corinthians" all become
+ * "1corinthians". A roman numeral only counts when it is a separate word, so "Isaiah"
+ * stays "isaiah".
+ */
+const key = (s: string): string => {
+  const t = s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim()
+    .replace(/^(iii|3rd|third|ikatlong)(?![a-z])/, '3')
+    .replace(/^(ii|2nd|second|ikalawang)(?![a-z])/, '2')
+    .replace(/^(i|1st|first|unang)(?![a-z])/, '1')
+  return flat(t)
+}
 
 /** Resolves a (possibly abbreviated) book name to its index. */
 export function findBook(books: { name: string; abbrev: string }[], input: string): number | null {
-  let k = key(input)
+  const k = key(input)
   if (!k) return null
-  // "1st john" / "first john" / "i john"
-  k = k.replace(/^(first|1st|i)(?=[a-z])/, '1').replace(/^(second|2nd|ii)(?=[a-z])/, '2').replace(/^(third|3rd|iii)(?=[a-z])/, '3')
   const numPrefix = /^[123]/.exec(k)?.[0] ?? ''
   const restKey = k.slice(numPrefix.length)
   const alias = ALIASES[restKey]
   const target = alias ? numPrefix + alias : k
-  const exact = books.findIndex((b) => key(b.name) === target || key(b.abbrev) === target)
+  const names = books.map((b) => ({ name: key(b.name), abbrev: key(b.abbrev) }))
+  const exact = names.findIndex((b) => b.name === target || b.abbrev === target)
   if (exact >= 0) return exact
-  const prefix = books.findIndex((b) => key(b.name).startsWith(target))
-  return prefix >= 0 ? prefix : null
+  const prefix = names.findIndex((b) => b.name.startsWith(target))
+  if (prefix >= 0) return prefix
+  // A short abbreviation that isn't a name prefix, e.g. "Jgs" style ones in imported files.
+  const abbrevPrefix = names.findIndex((b) => b.abbrev.length > 0 && b.abbrev.startsWith(target))
+  return abbrevPrefix >= 0 ? abbrevPrefix : null
 }
 
-/** Parses "John 3:16", "jn 3:16-18", "1 Cor 13", "Psalm 23:1–6". */
+/** Parses "John 3:16", "jn 3:16-18", "1 Cor 13", "Psalm 23:1–6", "John 3 16". */
 export function parseReference(books: { name: string; abbrev: string }[], input: string): ScriptureRef | null {
-  const m = /^\s*((?:[1-3]\s*)?[^\d]+?)\s*(\d+)(?:\s*[:.]\s*(\d+)(?:\s*[-–—]\s*(\d+))?)?\s*$/.exec(input)
+  const m = /^\s*((?:[1-3]\s*)?[^\d]+?)\s*(\d+)(?:\s*(?:[:.,]|\s)\s*(\d+)(?:\s*[-–—]\s*(\d+))?)?\s*$/.exec(input)
   if (!m) return null
-  const book = findBook(books, m[1] as string)
+  const book = findBook(books, (m[1] as string).replace(/[.,:\s]+$/, ''))
   if (book === null) return null
   const chapter = Number(m[2])
   const verseStart = m[3] ? Number(m[3]) : null
   const verseEnd = m[4] ? Number(m[4]) : verseStart
+  if (chapter < 1 || verseStart === 0) return null
   if (verseStart !== null && verseEnd !== null && verseEnd < verseStart) return null
   return { book, chapter, verseStart, verseEnd }
 }
