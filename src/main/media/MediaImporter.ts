@@ -13,22 +13,15 @@ import { AppError, isInside, sanitizeFileName } from '../util/fsx'
 export async function importMediaFiles(mediaDir: string, sourcePaths: string[], subfolder: typeof PW_BACKGROUNDS_DIR | null = null): Promise<ImportMediaResult> {
   const destDir = subfolder ? path.join(mediaDir, subfolder) : mediaDir
   await fs.mkdir(destDir, { recursive: true })
-  const imported: MediaAsset[] = []
-  const skipped: ImportMediaResult['skipped'] = []
+  type Outcome = { asset: MediaAsset } | { skip: ImportMediaResult['skipped'][number] }
 
-  for (const source of sourcePaths) {
+  const importOne = async (source: string): Promise<Outcome> => {
     try {
       const stat = await fs.stat(source)
-      if (!stat.isFile()) {
-        skipped.push({ path: source, reason: 'Not a file' })
-        continue
-      }
+      if (!stat.isFile()) return { skip: { path: source, reason: 'Not a file' } }
       const originalName = path.basename(source)
       const type = mediaTypeFor(originalName)
-      if (!type) {
-        skipped.push({ path: source, reason: 'Unsupported file type' })
-        continue
-      }
+      if (!type) return { skip: { path: source, reason: 'Unsupported file type' } }
       const ext = path.extname(originalName).toLowerCase()
       const base = sanitizeFileName(path.basename(originalName, path.extname(originalName)), 'media').slice(0, 60)
       const id = randomUUID()
@@ -36,7 +29,7 @@ export async function importMediaFiles(mediaDir: string, sourcePaths: string[], 
       const fileName = subfolder ? `${subfolder}/${bare}` : bare
       // COPYFILE_EXCL: never overwrite an existing media file.
       await fs.copyFile(source, path.join(destDir, bare), fs.constants.COPYFILE_EXCL)
-      imported.push({
+      const asset: MediaAsset = {
         id,
         name: path.basename(originalName, path.extname(originalName)),
         kind: type.kind,
@@ -49,13 +42,34 @@ export async function importMediaFiles(mediaDir: string, sourcePaths: string[], 
         durationSec: null,
         thumbnail: null,
         importedAt: new Date().toISOString()
-      })
+      }
+      return { asset }
     } catch (err) {
-      skipped.push({ path: source, reason: (err as Error).message })
+      return { skip: { path: source, reason: (err as Error).message } }
     }
+  }
+
+  // A couple of copies at a time: faster than one by one, without thrashing the disk.
+  const outcomes: Outcome[] = new Array(sourcePaths.length)
+  let next = 0
+  const worker = async (): Promise<void> => {
+    while (next < sourcePaths.length) {
+      const i = next++
+      outcomes[i] = await importOne(sourcePaths[i] as string)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(COPY_CONCURRENCY, sourcePaths.length) }, worker))
+
+  const imported: MediaAsset[] = []
+  const skipped: ImportMediaResult['skipped'] = []
+  for (const o of outcomes) {
+    if ('asset' in o) imported.push(o.asset)
+    else skipped.push(o.skip)
   }
   return { imported, skipped }
 }
+
+const COPY_CONCURRENCY = 2
 
 export const THUMBS_DIR = '.thumbs'
 const MAX_THUMB_BYTES = 2 * 1024 * 1024

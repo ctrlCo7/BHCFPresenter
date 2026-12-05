@@ -1,7 +1,7 @@
 {
   "name": "bhcf-presenter",
   "productName": "BHCF Presenter",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Live presentation and media software for churches, conferences and events.",
   "author": "John Carl Sarbida",
   "license": "UNLICENSED",
@@ -97,7 +97,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "BHCF Presenter"
+      "shortcutName": "BHCF Presenter",
+      "include": "resources/installer.nsh"
     },
     "mac": {
       "target": [

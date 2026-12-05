@@ -2,26 +2,19 @@ import { mediaBaseName, mediaUrl, PW_BACKGROUNDS_DIR } from '@shared/media'
 import type { Id, MediaAsset } from '@shared/model/types'
 import { addMediaAssets, addToMediaPlaylist, mediaSharedWith, pwBackgroundsPlaylist, mediaUsage, removeMediaFromProfile, updateMediaAsset } from '../../engine/projectOps'
 import { activeProfile } from '../../engine/tree'
-import { dialogs, errorMessage, toast } from '../../store/overlayStore'
+import type { ImportMediaResult } from '@shared/ipc'
+import { dialogs, dismissToast, errorMessage, toast } from '../../store/overlayStore'
 import { applyChange, requireProject, useProjectStore } from '../../store/projectStore'
 import { ui } from '../../store/uiStore'
 
 /** Imports files (dialog when `paths` is omitted), adds them to the project and probes metadata. */
 export async function importMedia(paths?: string[]): Promise<MediaAsset[]> {
   if (!useProjectStore.getState().project) return []
+  if (paths && paths.length > 0) return importPaths(paths)
   try {
-    const { imported, skipped } = await window.bhcf.media.import(paths)
-    if (imported.length > 0) {
-      addNewMedia(imported, `Import ${imported.length} media file(s)`)
-      toast.success(`Imported ${imported.length} file(s)`)
-    }
-    if (skipped.length > 0) {
-      const detail = skipped
-        .slice(0, 5)
-        .map((s) => `${s.path.split(/[\\/]/).pop()}: ${s.reason}`)
-        .join('\n')
-      toast.warning(`Skipped ${skipped.length} file(s)`, detail)
-    }
+    const { imported, skipped } = await window.bhcf.media.import()
+    if (imported.length > 0) void addNewMedia(imported, `Import ${imported.length} media file(s)`)
+    reportImport(imported.length, skipped)
     return imported
   } catch (err) {
     toast.error('Import failed', errorMessage(err))
@@ -29,16 +22,68 @@ export async function importMedia(paths?: string[]): Promise<MediaAsset[]> {
   }
 }
 
+/** Files copied at the same time when importing dropped files. */
+const IMPORT_CONCURRENCY = 2
+
+/**
+ * Imports known paths (dropped files) a couple at a time. Each file shows up in Media as soon
+ * as it has been copied, instead of nothing appearing until the last large video is done.
+ */
+async function importPaths(paths: string[]): Promise<MediaAsset[]> {
+  const notice = toast.info(
+    paths.length === 1 ? 'Importing 1 file…' : `Importing ${paths.length} files…`,
+    'Each file appears in Media as soon as it is copied.',
+    10 * 60 * 1000
+  )
+  const imported: MediaAsset[] = []
+  const skipped: ImportMediaResult['skipped'] = []
+  const queue = [...paths]
+  const worker = async (): Promise<void> => {
+    for (let source = queue.shift(); source !== undefined; source = queue.shift()) {
+      try {
+        const res = await window.bhcf.media.import([source])
+        skipped.push(...res.skipped)
+        if (res.imported.length > 0 && useProjectStore.getState().project) {
+          imported.push(...res.imported)
+          const label = res.imported.length === 1 ? `Import ${res.imported[0]?.name}` : `Import ${res.imported.length} media file(s)`
+          void addNewMedia(res.imported, label, { select: imported.map((m) => m.id) })
+        }
+      } catch (err) {
+        skipped.push({ path: source, reason: errorMessage(err) })
+      }
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, paths.length) }, worker))
+  } finally {
+    dismissToast(notice)
+  }
+  reportImport(imported.length, skipped)
+  return imported
+}
+
+function reportImport(count: number, skipped: ImportMediaResult['skipped']): void {
+  if (count > 0) toast.success(`Imported ${count} file(s)`)
+  if (skipped.length > 0) {
+    const detail = skipped
+      .slice(0, 5)
+      .map((s) => `${s.path.split(/[\\/]/).pop()}: ${s.reason}`)
+      .join('\n')
+    toast.warning(`Skipped ${skipped.length} file(s)`, detail)
+  }
+}
+
 /**
  * Adds freshly created/imported assets to the project, then reads their size/length and makes posters.
  * `pwBackgrounds`: Templates backgrounds, which go into the P&W Backgrounds playlist (hidden from All Media).
+ * `select`: media to select afterwards (default: the added assets).
  */
-export function addNewMedia(assets: MediaAsset[], label: string, options: { pwBackgrounds?: boolean } = {}): Promise<void> {
+export function addNewMedia(assets: MediaAsset[], label: string, options: { pwBackgrounds?: boolean; select?: Id[] } = {}): Promise<void> {
   applyChange(label, (d) => {
     addMediaAssets(d, assets)
     if (options.pwBackgrounds) addToMediaPlaylist(d, pwBackgroundsPlaylist(d).id, assets.map((a) => a.id))
   })
-  if (!options.pwBackgrounds) ui.set({ selectedMediaIds: assets.map((m) => m.id) })
+  if (!options.pwBackgrounds) ui.set({ selectedMediaIds: options.select ?? assets.map((m) => m.id) })
   return Promise.all(assets.map((a) => scheduleMediaJob(a.id, () => probeAndStore(a)))).then(() => flushMediaPatches())
 }
 

@@ -95,7 +95,7 @@ export function dismissToast(id: number): void {
 }
 
 export const toast = {
-  info: (title: string, detail?: string) => pushToast('info', title, detail),
+  info: (title: string, detail?: string, ttlMs?: number) => pushToast('info', title, detail, ttlMs),
   success: (title: string, detail?: string) => pushToast('success', title, detail),
   warning: (title: string, detail?: string) => pushToast('warning', title, detail),
   error: (title: string, detail?: string) => pushToast('error', title, detail)
