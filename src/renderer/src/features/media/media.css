@@ -74,6 +74,9 @@
   padding: 3px;
   border-radius: var(--radius);
   cursor: pointer;
+  /* Skip layout/paint for tiles scrolled out of view (large media libraries). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 132px auto 108px;
 }
 .media-tile:hover {
   background: var(--bg-3);

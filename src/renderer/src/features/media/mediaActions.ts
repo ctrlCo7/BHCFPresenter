@@ -39,7 +39,86 @@ export function addNewMedia(assets: MediaAsset[], label: string, options: { pwBa
     if (options.pwBackgrounds) addToMediaPlaylist(d, pwBackgroundsPlaylist(d).id, assets.map((a) => a.id))
   })
   if (!options.pwBackgrounds) ui.set({ selectedMediaIds: assets.map((m) => m.id) })
-  return Promise.all(assets.map(probeAndStore)).then(() => undefined)
+  return Promise.all(assets.map((a) => scheduleMediaJob(a.id, () => probeAndStore(a)))).then(() => flushMediaPatches())
+}
+
+/*
+ * Background media work (reading size/length, making video posters).
+ *
+ * Each job opens a video decoder, so running one per imported file at the same time made the
+ * whole app stutter when many videos were added. Jobs now run a few at a time, and their results
+ * are written to the project in one batched change instead of one change per file.
+ */
+const MEDIA_JOB_LIMIT = 2
+const PATCH_FLUSH_MS = 400
+const jobQueue: { run: () => Promise<void>; done: () => void }[] = []
+const pendingJobs = new Map<Id, Promise<void>>()
+let runningJobs = 0
+
+/** Runs `task` for this media id once, with at most MEDIA_JOB_LIMIT tasks at a time. */
+function scheduleMediaJob(id: Id, task: () => Promise<void>): Promise<void> {
+  const existing = pendingJobs.get(id)
+  if (existing) return existing
+  const promise = new Promise<void>((resolve) => {
+    jobQueue.push({
+      run: task,
+      done: () => {
+        pendingJobs.delete(id)
+        resolve()
+      }
+    })
+  })
+  pendingJobs.set(id, promise)
+  pumpMediaJobs()
+  return promise
+}
+
+function pumpMediaJobs(): void {
+  while (runningJobs < MEDIA_JOB_LIMIT && jobQueue.length > 0) {
+    const job = jobQueue.shift() as (typeof jobQueue)[number]
+    runningJobs++
+    // Yield between jobs so the UI can paint and respond to input.
+    window.setTimeout(() => {
+      job
+        .run()
+        .catch(() => undefined)
+        .finally(() => {
+          runningJobs--
+          job.done()
+          pumpMediaJobs()
+        })
+    }, 0)
+  }
+}
+
+type MediaPatch = Partial<Pick<MediaAsset, 'width' | 'height' | 'durationSec' | 'thumbnail'>>
+const pendingPatches = new Map<Id, MediaPatch>()
+let patchTimer: number | null = null
+
+function queueMediaPatch(id: Id, patch: MediaPatch): void {
+  pendingPatches.set(id, { ...pendingPatches.get(id), ...patch })
+  if (patchTimer === null) patchTimer = window.setTimeout(flushMediaPatches, PATCH_FLUSH_MS)
+}
+
+/** Writes all queued metadata / poster results to the project as one change (not in undo history). */
+function flushMediaPatches(): void {
+  if (patchTimer !== null) {
+    window.clearTimeout(patchTimer)
+    patchTimer = null
+  }
+  if (pendingPatches.size === 0 || !useProjectStore.getState().project) return
+  const batch = [...pendingPatches]
+  pendingPatches.clear()
+  applyChange(
+    'Media metadata',
+    (d) => {
+      for (const [id, patch] of batch) {
+        const m = d.media[id]
+        if (m) Object.assign(m, patch)
+      }
+    },
+    { history: false }
+  )
 }
 
 interface Probe {
@@ -97,9 +176,7 @@ function probe(asset: MediaAsset): Promise<Probe> {
 
 async function probeAndStore(asset: MediaAsset): Promise<void> {
   const info = await probe(asset)
-  if (info.width !== null || info.durationSec !== null) {
-    applyChange('Media metadata', (d) => updateMediaAsset(d, asset.id, info), { history: false })
-  }
+  if (info.width !== null || info.durationSec !== null) queueMediaPatch(asset.id, info)
   if (asset.kind === 'video') await createVideoThumbnail(asset, info.durationSec)
 }
 
@@ -151,14 +228,7 @@ async function createVideoThumbnail(asset: MediaAsset, duration: number | null):
   try {
     const dataUrl = await captureVideoFrame(mediaUrl(asset.fileName), duration)
     const thumbnail = await window.bhcf.media.saveThumbnail(asset.id, dataUrl)
-    applyChange(
-      'Media thumbnail',
-      (d) => {
-        const m = d.media[asset.id]
-        if (m) m.thumbnail = thumbnail
-      },
-      { history: false }
-    )
+    queueMediaPatch(asset.id, { thumbnail })
   } catch (err) {
     window.bhcf.app.log('warn', `Thumbnail for ${asset.name} failed: ${errorMessage(err)}`)
   }
@@ -168,7 +238,9 @@ async function createVideoThumbnail(asset: MediaAsset, duration: number | null):
 export function ensureVideoThumbnails(): void {
   const p = useProjectStore.getState().project
   if (!p) return
-  for (const a of Object.values(p.media)) if (a.kind === 'video' && !a.thumbnail) void createVideoThumbnail(a, a.durationSec)
+  for (const a of Object.values(p.media)) {
+    if (a.kind === 'video' && !a.thumbnail) void scheduleMediaJob(a.id, () => createVideoThumbnail(a, a.durationSec))
+  }
 }
 
 /** Removes files from the media folder that no media item references any more. */

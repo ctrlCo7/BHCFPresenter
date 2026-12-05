@@ -89,7 +89,8 @@ const MediaTile = memo(function MediaTile({
           (asset.thumbnail ? (
             <img src={thumbnailUrl(asset.thumbnail)} alt="" loading="lazy" decoding="async" draggable={false} />
           ) : (
-            <video src={`${mediaUrl(asset.fileName)}#t=1`} preload="metadata" muted playsInline />
+            // Poster is still being made: a placeholder, not a <video>, so many tiles don't each open a decoder.
+            <Film size={28} strokeWidth={1.4} className="media-audio-icon" />
           ))}
         {asset.kind === 'audio' && <Music size={28} strokeWidth={1.4} className="media-audio-icon" />}
         <span className="media-kind">
