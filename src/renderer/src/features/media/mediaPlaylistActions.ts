@@ -1,6 +1,6 @@
 /** Media-tab playlists: typed collections of images, backgrounds (images + videos), videos or audio. */
 import { mediaPlaylistAccepts, type Id, type MediaKind, type MediaPlaylistKind } from '@shared/model/types'
-import { addMediaPlaylist, addToMediaPlaylist, deleteMediaPlaylist, moveInMediaPlaylist, removeFromMediaPlaylist, renameMediaPlaylist } from '../../engine/projectOps'
+import { addMediaPlaylist, addToMediaPlaylist, deleteMediaPlaylist, moveInMediaPlaylist, moveMediaPlaylist, removeFromMediaPlaylist, renameMediaPlaylist } from '../../engine/projectOps'
 import { dialogs, toast } from '../../store/overlayStore'
 import { applyChange, requireProject } from '../../store/projectStore'
 import { ui } from '../../store/uiStore'
@@ -65,6 +65,20 @@ export function removeFromMediaPlaylistAction(playlistId: Id, mediaIds: Id[]): v
 
 export function moveInMediaPlaylistAction(playlistId: Id, mediaIds: Id[], beforeId: Id | null): void {
   applyChange('Reorder media playlist', (d) => moveInMediaPlaylist(d, playlistId, mediaIds, beforeId))
+}
+
+/** Moves a playlist in the Media panel's list, before `beforeId` (null = to the end). */
+export function moveMediaPlaylistAction(id: Id, beforeId: Id | null): void {
+  applyChange('Reorder media playlists', (d) => moveMediaPlaylist(d, id, beforeId))
+}
+
+/** Moves a playlist one place up (-1) or down (+1). */
+export function shiftMediaPlaylist(id: Id, delta: -1 | 1): void {
+  const order = activeProfile(requireProject()).mediaPlaylistOrder
+  const i = order.indexOf(id)
+  if (i < 0) return
+  if (delta < 0 && i > 0) moveMediaPlaylistAction(id, order[i - 1] as Id)
+  else if (delta > 0 && i < order.length - 1) moveMediaPlaylistAction(id, order[i + 2] ?? null)
 }
 
 export async function renameMediaPlaylistAction(id: Id): Promise<void> {

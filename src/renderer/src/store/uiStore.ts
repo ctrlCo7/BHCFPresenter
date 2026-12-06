@@ -54,6 +54,8 @@ export interface UiState {
   selectedMediaIds: Id[]
   layout: Layout
   editTarget: EditTarget | null
+  /** The slide last opened in the editor, per presentation (Show mode scrolls to it) */
+  lastEditedSlide: Record<Id, Id>
   selectedElementIds: Id[]
   bottomTab: BottomTab
   rightTab: RightTab
@@ -90,6 +92,7 @@ export const useUiStore = create<UiState>()(
       selectedMediaIds: [],
       layout: defaultLayout,
       editTarget: null,
+      lastEditedSlide: {},
       selectedElementIds: [],
       bottomTab: 'media',
       rightTab: 'preview',
@@ -100,7 +103,16 @@ export const useUiStore = create<UiState>()(
     {
       name: 'bhcf-ui',
       version: 1,
-      partialize: (s) => ({ layout: s.layout, thumbWidth: s.thumbWidth, bottomTab: s.bottomTab, rightTab: s.rightTab, bibleId: s.bibleId, bibleId2: s.bibleId2, bibleLayout: s.bibleLayout }),
+      partialize: (s) => ({
+        layout: s.layout,
+        thumbWidth: s.thumbWidth,
+        bottomTab: s.bottomTab,
+        rightTab: s.rightTab,
+        bibleId: s.bibleId,
+        bibleId2: s.bibleId2,
+        bibleLayout: s.bibleLayout,
+        lastEditedSlide: s.lastEditedSlide
+      }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<UiState>
         return {
@@ -112,12 +124,25 @@ export const useUiStore = create<UiState>()(
           bibleId: typeof p.bibleId === 'string' ? p.bibleId : null,
           bibleId2: typeof p.bibleId2 === 'string' ? p.bibleId2 : null,
           bibleLayout: p.bibleLayout === 'stacked' ? 'stacked' : 'side',
+          lastEditedSlide:
+            p.lastEditedSlide && typeof p.lastEditedSlide === 'object'
+              ? Object.fromEntries(Object.entries(p.lastEditedSlide).filter((e): e is [string, string] => typeof e[1] === 'string'))
+              : {},
           layout: { ...defaultLayout, ...(p.layout ?? {}) }
         }
       }
     }
   )
 )
+
+const MAX_REMEMBERED = 300
+
+/** Records the last edited slide of a presentation (most recent last, capped). */
+function rememberSlide(map: Record<Id, Id>, presentationId: Id, slideId: Id): Record<Id, Id> {
+  const { [presentationId]: _old, ...rest } = map
+  const entries = Object.entries(rest)
+  return Object.fromEntries([...entries.slice(Math.max(0, entries.length - MAX_REMEMBERED + 1)), [presentationId, slideId]])
+}
 
 export const ui = {
   set: useUiStore.setState,
@@ -163,6 +188,11 @@ export const ui = {
 
   /** Opens the slide editor on a target. */
   edit(target: EditTarget): void {
-    useUiStore.setState({ mode: 'edit', editTarget: target, selectedElementIds: [] })
+    useUiStore.setState((s) => ({
+      mode: 'edit',
+      editTarget: target,
+      selectedElementIds: [],
+      lastEditedSlide: target.kind === 'slide' ? rememberSlide(s.lastEditedSlide, target.presentationId, target.slideId) : s.lastEditedSlide
+    }))
   }
 }

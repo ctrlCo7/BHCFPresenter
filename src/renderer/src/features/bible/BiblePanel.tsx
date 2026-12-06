@@ -1,4 +1,4 @@
-import { BookOpen, ListPlus, Radio, Search, Upload } from 'lucide-react'
+import { BookOpen, ListPlus, Radio, Search, Trash2, Upload } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { formatReference, parseReference, type BibleBook, type BibleInfo, type Verse } from '@shared/bible'
 import { matchingBook, scripturePresentation, type ParallelLayout } from '@shared/model/scripture'
@@ -7,7 +7,7 @@ import { IconButton, PanelHeader } from '../../components/ui/Panel'
 import { Select, Toggle } from '../../components/ui/fields'
 import { addFolder, addPlaylistEntries, addPresentation } from '../../engine/projectOps'
 import { take } from '../../live/liveActions'
-import { contextMenu, errorMessage, toast } from '../../store/overlayStore'
+import { contextMenu, dialogs, errorMessage, toast } from '../../store/overlayStore'
 import { applyChange, useProjectStore } from '../../store/projectStore'
 import { ui, useUiStore } from '../../store/uiStore'
 import { profilePlaylists, rootList } from '../../engine/tree'
@@ -222,6 +222,28 @@ export function BiblePanel(): ReactElement {
       .catch((err: unknown) => toast.error('Import failed', errorMessage(err)))
   }
 
+  /** Deletes the shown translation when it is one the user imported. */
+  const removeBible = async (): Promise<void> => {
+    if (!bible || bible.builtIn) return
+    const ok = await dialogs.confirm({
+      title: 'Delete translation',
+      message: `Delete "${bible.name}" (${bible.abbreviation}) from this computer? Scripture slides already made with it stay as they are. You can import the file again later.`,
+      confirmLabel: 'Delete',
+      danger: true
+    })
+    if (!ok) return
+    try {
+      await window.bhcf.bible.remove(bible.id)
+      const list = await window.bhcf.bible.list()
+      setBibles(list)
+      const s = ui.get()
+      ui.set({ bibleId: list.some((b) => b.id === s.bibleId) ? s.bibleId : (list[0]?.id ?? s.bibleId), bibleId2: list.some((b) => b.id === s.bibleId2) ? s.bibleId2 : null })
+      toast.success('Translation deleted', bible.name)
+    } catch (err) {
+      toast.error('Could not delete the translation', errorMessage(err))
+    }
+  }
+
   const selectionLabel = bookInfo && chosen.length ? formatReference(bookInfo.name, chapter, chosen.map((v) => v.verse)) : null
 
   return (
@@ -240,6 +262,7 @@ export function BiblePanel(): ReactElement {
           width={190}
         />
         <IconButton icon={<Upload size={14} />} title="Import a translation (BHCF Bible JSON)" onClick={importBible} />
+        {bible && !bible.builtIn && <IconButton icon={<Trash2 size={14} />} title={`Delete ${bible.abbreviation} (imported translation)`} onClick={() => void removeBible()} />}
       </PanelHeader>
       <div className="bible-bar">
         <input

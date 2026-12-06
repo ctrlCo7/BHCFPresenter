@@ -10,6 +10,7 @@ import { EmptyState, PanelHeader } from '../../components/ui/Panel'
 import { clearAll, clearSlide, toggleBlack, toggleLogo, toggleOutputs } from '../../live/liveActions'
 import { useLiveStore } from '../../live/liveStore'
 import { useLiveView } from '../../live/livePublisher'
+import { slidePointCount } from '@shared/model/points'
 import { ProgramRenderer } from '../../render/ProgramRenderer'
 import { SlideRenderer } from '../../render/SlideRenderer'
 import { shortcutLabel } from '../../services/commands'
@@ -79,6 +80,13 @@ export function ProgramMonitor({ compact = false }: { compact?: boolean }): Reac
           {view.slide && cursor ? (
             <span>
               <b>{view.presentationName}</b> · {view.slideIndex + 1}/{view.slideCount}
+              {view.slide.buildStep !== undefined && (
+                // Points revealed one by one: how many are showing.
+                <span className="muted">
+                  {' '}
+                  · point {Math.min(view.slide.buildStep, slidePointCount(view.slide.slide))}/{slidePointCount(view.slide.slide)}
+                </span>
+              )}
             </span>
           ) : (
             <span className="muted">{view.media ? 'Media cue' : 'No slide on screen'}</span>

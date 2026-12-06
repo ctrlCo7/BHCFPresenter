@@ -27,6 +27,8 @@ export interface LiveOpState {
   takeId: number
   /** When the current slide was taken (ms), for auto-advance */
   takenAt: number
+  /** Points revealed on the current slide (text boxes that build line by line) */
+  buildStep: number
   /** Operator paused auto-advance (slides stay until Next) */
   autoAdvancePaused: boolean
   /** Background left on screen after clearing the slide text */
@@ -53,6 +55,7 @@ export const useLiveStore = create<LiveOpState>(() => ({
   last: null,
   takeId: 0,
   takenAt: 0,
+  buildStep: 0,
   autoAdvancePaused: false,
   heldBackground: null,
   black: false,

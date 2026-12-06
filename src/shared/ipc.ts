@@ -10,6 +10,7 @@ import type { SongFile } from './songImport'
 import type { ReleaseNote, UpdateStatus } from './updates'
 import type { LiveState, OutputConfig, OutputStatus } from './live'
 import type { MediaAsset, Presentation, Project } from './model/types'
+import type { CustomThemeEntry, CustomThemeInput } from './model/customThemes'
 
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: { message: string; code?: string } }
 
@@ -241,6 +242,11 @@ export const IPC = {
   bibleChapter: 'bible:chapter',
   bibleSearch: 'bible:search',
   bibleImport: 'bible:import',
+  bibleRemove: 'bible:remove',
+  themesList: 'themes:list',
+  themesSave: 'themes:save',
+  themesRename: 'themes:rename',
+  themesRemove: 'themes:remove',
   songsImport: 'songs:import',
   updatesGet: 'updates:get',
   updatesCheck: 'updates:check',
@@ -358,6 +364,15 @@ export interface BhcfApi {
     chapter(bibleId: string, book: number, chapter: number): Promise<Verse[]>
     search(bibleId: string, query: string, limit?: number): Promise<Verse[]>
     import(): Promise<BibleInfo | null>
+    /** Deletes an imported (not built-in) translation. */
+    remove(bibleId: string): Promise<void>
+  }
+  /** Custom lyric themes (kept in Documents\BHCF Presenter\Themes) */
+  themes: {
+    list(): Promise<CustomThemeEntry[]>
+    save(theme: CustomThemeInput): Promise<CustomThemeEntry>
+    rename(id: string, name: string): Promise<void>
+    remove(id: string): Promise<void>
   }
   updates: {
     status(): Promise<UpdateStatus>

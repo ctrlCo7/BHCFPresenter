@@ -66,6 +66,31 @@ describe('schema migration', () => {
     expect(repairs).toEqual(['Moved 2 media item(s) from playlist "Sunday" to the Media tab.'])
   })
 
+  it('keeps media entries in service-order playlists of current projects', () => {
+    const { project, repairs } = normalizeProject({
+      format: 'bhcf-project',
+      schemaVersion: 4,
+      trees: { library: ['a'], playlists: ['pl'] },
+      presentations: { a: { name: 'Song', slides: [] } },
+      media: { v: { fileName: 'v.mp4', kind: 'video' } },
+      playlists: {
+        pl: {
+          name: 'Sunday',
+          entries: [
+            { id: 'e1', kind: 'presentation', presentationId: 'a' },
+            { id: 'e2', kind: 'media', mediaId: 'v' },
+            { id: 'e3', kind: 'media', mediaId: 'gone' }
+          ]
+        }
+      }
+    })
+    expect(project.playlists.pl?.entries).toEqual([
+      { id: 'e1', kind: 'presentation', presentationId: 'a' },
+      { id: 'e2', kind: 'media', mediaId: 'v' }
+    ])
+    expect(repairs).toEqual(['Removed missing media from playlist "Sunday".'])
+  })
+
   it('keeps saved media playlists, dropping missing or wrong-kind media', () => {
     const { project } = normalizeProject({
       format: 'bhcf-project',

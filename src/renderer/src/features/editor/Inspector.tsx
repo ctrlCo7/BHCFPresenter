@@ -157,6 +157,44 @@ function TextSection({ el }: { el: Extract<SlideElement, { type: 'text' }> }): R
           }
         />
       </Row>
+      <Row label="Points">
+        <Toggle
+          checked={el.build === 'lines'}
+          label="Reveal lines one by one"
+          onChange={(on) =>
+            editElements('Reveal points', (x) => {
+              if (x.type !== 'text') return
+              if (on) {
+                x.build = 'lines'
+                x.buildEffect = x.buildEffect ?? 'rise'
+              } else {
+                delete x.build
+                delete x.buildEffect
+              }
+            })
+          }
+        />
+      </Row>
+      {el.build === 'lines' && (
+        <>
+          <Row label="Animation">
+            <Select
+              value={el.buildEffect ?? 'rise'}
+              options={[
+                { value: 'rise', label: 'Rise up' },
+                { value: 'fade', label: 'Fade in' },
+                { value: 'left', label: 'Slide from left' },
+                { value: 'zoom', label: 'Zoom in' }
+              ]}
+              onChange={(buildEffect) => editElements('Point animation', (x) => x.type === 'text' && (x.buildEffect = buildEffect))}
+              width={150}
+            />
+          </Row>
+          <div className="muted inspector-tip">
+            Live: the slide starts without these lines; each Next (Space, arrow, clicker or remote) shows the next line, Previous hides it. Blank lines are skipped. Thumbnails and the stage display always show every line.
+          </div>
+        </>
+      )}
       <ApplyStyleButtons />
       <div className="muted inspector-tip">Tokens: {'{clock}'} shows the time, {'{timer:Name}'} shows a timer.</div>
     </Section>

@@ -98,7 +98,7 @@ function snapshot(p: Project): RemoteSnapshot {
             return {
               id: e.id,
               kind: e.kind,
-              label: e.kind === 'header' ? e.title : (p.presentations[e.presentationId]?.name ?? '?'),
+              label: e.kind === 'header' ? e.title : e.kind === 'media' ? (p.media[e.mediaId]?.name ?? '?') : (p.presentations[e.presentationId]?.name ?? '?'),
               presentationId: e.kind === 'presentation' ? e.presentationId : null
             }
           })

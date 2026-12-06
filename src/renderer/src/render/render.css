@@ -47,6 +47,30 @@
   overflow-wrap: break-word;
 }
 
+/* Points revealed one by one (live). Hidden points keep their space; the transition is set only
+   on revealed points, so revealing animates while hiding (Previous) is instant. */
+.sr-point {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.sr-point:not(.shown) {
+  opacity: 0;
+}
+.sr-point-rise:not(.shown) {
+  transform: translateY(0.6em);
+}
+.sr-point-left:not(.shown) {
+  transform: translateX(-1.5em);
+}
+.sr-point-zoom:not(.shown) {
+  transform: scale(0.8);
+}
+.sr-point.shown {
+  transition:
+    opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 .sr-missing {
   position: absolute;
   inset: 0;

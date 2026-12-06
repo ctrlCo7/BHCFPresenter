@@ -22,6 +22,7 @@ import { dialogs, toast } from '../../store/overlayStore'
 import { ApplyToAllDialog, type ApplyToAllResult } from './ApplyToAllDialog'
 import { applyChange, requireProject, useProjectStore } from '../../store/projectStore'
 import { ui, type EditTarget } from '../../store/uiStore'
+import { addSlide, deleteSelectedSlides, duplicateSelectedSlides } from '../presentation/slideActions'
 
 let clipboard: SlideElement[] = []
 
@@ -211,7 +212,8 @@ export function enterEditMode(): void {
     const has = (id: Id | null | undefined): id is Id => !!id && pres.slides.some((sl) => sl.id === id)
     const cursor = live.get().cursor
     const lastEdited = s.editTarget?.kind === 'slide' && s.editTarget.presentationId === pres.id ? s.editTarget.slideId : null
-    const slideId = [s.selectedSlideIds[0], cursor?.presentationId === pres.id ? cursor.slideId : null, lastEdited].find(has)
+    // Otherwise the slide last edited in this presentation, not the first slide.
+    const slideId = [s.selectedSlideIds[0], cursor?.presentationId === pres.id ? cursor.slideId : null, lastEdited, s.lastEditedSlide[pres.id]].find(has)
     // Same slide as before: keep the editor's element selection.
     if (slideId && slideId === lastEdited) ui.set({ mode: 'edit' })
     else openEditor(pres.id, slideId)
@@ -222,4 +224,45 @@ export function enterEditMode(): void {
     return
   }
   toast.info('Nothing to edit', 'Open a presentation (or an overlay) first.')
+}
+
+
+/* ------------------------------ Slides in the editor ------------------------------ */
+
+/** The presentation slide being edited, with Show mode's selection pointed at it. */
+function editedSlide(): { presentationId: Id; slideId: Id } | null {
+  const t = ui.get().editTarget
+  if (t?.kind !== 'slide') return null
+  ui.openPresentation(t.presentationId, ui.get().entrySelection)
+  ui.selectSlides([t.slideId])
+  return t
+}
+
+/** Adds a blank slide after the one being edited and opens it. */
+export function addSlideInEditor(): void {
+  const t = editedSlide()
+  if (!t) return
+  addSlide()
+  const id = ui.get().selectedSlideIds[0]
+  if (id && id !== t.slideId) ui.edit({ kind: 'slide', presentationId: t.presentationId, slideId: id })
+}
+
+/** Duplicates the slide being edited and opens the copy. */
+export function duplicateEditedSlide(): void {
+  const t = editedSlide()
+  if (!t) return
+  duplicateSelectedSlides()
+  const copy = ui.get().selectedSlideIds[0]
+  if (copy && copy !== t.slideId) ui.edit({ kind: 'slide', presentationId: t.presentationId, slideId: copy })
+}
+
+/** Deletes the slide being edited (Undo brings it back) and opens the next one. */
+export function deleteEditedSlide(): void {
+  const t = editedSlide()
+  if (!t) return
+  deleteSelectedSlides()
+  const next = ui.get().selectedSlideIds[0]
+  if (next) ui.edit({ kind: 'slide', presentationId: t.presentationId, slideId: next })
+  else ui.set({ mode: 'show', editTarget: null })
+  toast.info('Slide deleted', 'Press Ctrl+Z to undo.')
 }

@@ -103,7 +103,13 @@ export interface TextElement extends ElementBase {
   autoFit: boolean
   /** Show text that does not fit outside the box instead of cutting it off (as PowerPoint does) */
   overflow?: boolean
+  /** 'lines': during live, each line (point) appears on the next click instead of all at once */
+  build?: 'lines'
+  /** How each point appears */
+  buildEffect?: PointEffect
 }
+
+export type PointEffect = 'fade' | 'rise' | 'left' | 'zoom'
 
 export interface ImageElement extends ElementBase {
   type: 'image'
@@ -309,6 +315,8 @@ export interface Folder {
 export type PlaylistEntry =
   | { id: Id; kind: 'presentation'; presentationId: Id }
   | { id: Id; kind: 'header'; title: string; color: string }
+  /** A video, image or audio file in the service order */
+  | { id: Id; kind: 'media'; mediaId: Id }
 
 export interface Playlist {
   id: Id

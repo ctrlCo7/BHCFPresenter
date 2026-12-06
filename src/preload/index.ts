@@ -89,7 +89,14 @@ const api: BhcfApi = {
     books: (id) => call(IPC.bibleBooks, id),
     chapter: (id, book, chapter) => call(IPC.bibleChapter, id, book, chapter),
     search: (id, query, limit) => call(IPC.bibleSearch, id, query, limit),
-    import: () => call(IPC.bibleImport)
+    import: () => call(IPC.bibleImport),
+    remove: (id) => call(IPC.bibleRemove, id)
+  },
+  themes: {
+    list: () => call(IPC.themesList),
+    save: (theme) => call(IPC.themesSave, theme),
+    rename: (id, name) => call(IPC.themesRename, id, name),
+    remove: (id) => call(IPC.themesRemove, id)
   },
   updates: {
     status: () => call(IPC.updatesGet),

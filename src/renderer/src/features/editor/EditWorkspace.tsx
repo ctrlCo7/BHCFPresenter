@@ -16,6 +16,7 @@ import {
   Image as ImageIcon,
   Layers,
   MonitorPlay,
+  Palette,
   Plus,
   Redo2,
   Square,
@@ -34,9 +35,11 @@ import { contextMenu, type MenuItem } from '../../store/overlayStore'
 import { redo, undo, useProjectStore } from '../../store/projectStore'
 import { ui, useUiStore } from '../../store/uiStore'
 import { importMedia } from '../media/mediaActions'
-import { addSlide } from '../presentation/slideActions'
 import { EditorCanvas } from './EditorCanvas'
 import {
+  addSlideInEditor,
+  deleteEditedSlide,
+  duplicateEditedSlide,
   addMediaElement,
   addShape,
   applyCurrentSlideToAll,
@@ -51,6 +54,7 @@ import {
   selectAllElements
 } from './editorActions'
 import { ElementInspector, SlideInspector } from './Inspector'
+import { saveThemeFromSlide } from '../backgrounds/customThemeActions'
 import { LayersPanel } from './LayersPanel'
 import { profileMediaRecord } from '../../engine/tree'
 import './editor.css'
@@ -78,7 +82,22 @@ function SlideStrip({ project, slides, activeId, onPick, isOverlay }: { project:
   return (
     <div className="edit-strip">
       {slides.map((s, i) => (
-        <button key={s.id} className={`strip-item${s.id === activeId ? ' active' : ''}`} onClick={() => onPick(s.id)}>
+        <button
+          key={s.id}
+          className={`strip-item${s.id === activeId ? ' active' : ''}`}
+          onClick={() => onPick(s.id)}
+          onContextMenu={(e) => {
+            if (isOverlay) return
+            e.preventDefault()
+            onPick(s.id)
+            contextMenu.fromEvent(e, [
+              { label: 'Duplicate Slide', icon: <Copy size={14} />, onSelect: duplicateEditedSlide },
+              { label: 'Add Slide After', icon: <Plus size={14} />, onSelect: addSlideInEditor },
+              { type: 'separator' },
+              { label: 'Delete Slide', icon: <Trash2 size={14} />, danger: true, onSelect: deleteEditedSlide }
+            ])
+          }}
+        >
           <span className="strip-num">{isOverlay ? '' : i + 1}</span>
           <div className={`strip-thumb${isOverlay ? ' transparent' : ''}`}>
             <SlideRenderer slide={s.slide} inheritedBackground={isOverlay ? { type: 'none' } : project.settings.defaultBackground} canvas={project.settings.canvas} media={project.media} width={150} mode="thumbnail" />
@@ -87,9 +106,17 @@ function SlideStrip({ project, slides, activeId, onPick, isOverlay }: { project:
         </button>
       ))}
       {!isOverlay && (
-        <button className="strip-add" onClick={addSlide} title="Add slide">
-          <Plus size={16} /> Slide
-        </button>
+        <div className="strip-tools">
+          <button className="strip-add" onClick={addSlideInEditor} title="Add a blank slide after this one">
+            <Plus size={16} /> Slide
+          </button>
+          <button className="strip-add" onClick={duplicateEditedSlide} title="Duplicate this slide">
+            <Copy size={15} /> Duplicate
+          </button>
+          <button className="strip-add danger" onClick={deleteEditedSlide} title="Delete this slide (Ctrl+Z to undo)">
+            <Trash2 size={15} /> Delete
+          </button>
+        </div>
       )}
     </div>
   )
@@ -185,6 +212,11 @@ export function EditWorkspace(): ReactElement {
             <IconButton icon={<Redo2 size={14} />} title="Redo" disabled={!canRedo} onClick={() => redo()} />
           </div>
           <span className="tb-spacer" />
+          {target.kind === 'slide' && (
+            <button className="btn" onClick={() => void saveThemeFromSlide()} title="Save this slide's text style, position and background as a theme you can apply to any presentation">
+              <Palette size={14} /> Save as Theme
+            </button>
+          )}
           {target.kind === 'slide' && (pres?.slides.length ?? 0) > 1 && (
             <button className="btn" onClick={() => void applyCurrentSlideToAll()} title="Copy this slide's text style, background, shapes and transition to other slides (each keeps its own words)">
               <CopyCheck size={14} /> Apply to All Slides

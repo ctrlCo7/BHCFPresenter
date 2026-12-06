@@ -2,6 +2,7 @@
 import { mediaPosition } from '@shared/live'
 import type { Background, Id, PlaylistEntry, Presentation, Project, Slide, TransitionSpec } from '@shared/model/types'
 import { elapsedMs, idleRuntime } from '@shared/timers'
+import { slidePointCount } from '@shared/model/points'
 import { toast } from '../store/overlayStore'
 import { useProjectStore } from '../store/projectStore'
 import { ui } from '../store/uiStore'
@@ -27,11 +28,16 @@ function syncUi(cursor: LiveCursor): void {
   ui.selectSlides([cursor.slideId])
 }
 
-/** Puts a slide on screen. The playlist context defaults to the playlist entry the operator is viewing. */
-export function take(presentationId: Id, slideId: Id, context?: PlaylistContext | null): void {
+/**
+ * Puts a slide on screen. The playlist context defaults to the playlist entry the operator is viewing.
+ * `points`: on a slide whose text builds line by line, 'start' shows no points yet (Next reveals
+ * them one by one); 'end' shows them all (going back to it with Previous).
+ */
+export function take(presentationId: Id, slideId: Id, context?: PlaylistContext | null, points: 'start' | 'end' = 'start'): void {
   const p = project()
   const pres = p?.presentations[presentationId]
-  if (!p || !pres || !pres.slides.some((s) => s.id === slideId)) return
+  const target = pres?.slides.find((s) => s.id === slideId)
+  if (!p || !pres || !target) return
   let ctx = context
   if (ctx === undefined) {
     const sel = ui.get().entrySelection
@@ -39,7 +45,8 @@ export function take(presentationId: Id, slideId: Id, context?: PlaylistContext 
     ctx = entry?.kind === 'presentation' && entry.presentationId === presentationId && sel ? sel : null
   }
   const cursor: LiveCursor = { presentationId, slideId, context: ctx }
-  live.set((s) => ({ cursor, last: cursor, takeId: s.takeId + 1, takenAt: Date.now(), logo: false, heldBackground: null, overlays: withoutScreens(s.overlays) }))
+  const buildStep = points === 'end' ? slidePointCount(target) : 0
+  live.set((s) => ({ cursor, last: cursor, takeId: s.takeId + 1, takenAt: Date.now(), buildStep, logo: false, heldBackground: null, overlays: withoutScreens(s.overlays) }))
   syncUi(cursor)
 }
 
@@ -58,6 +65,8 @@ function adjacentEntry(p: Project, ctx: PlaylistContext, dir: 1 | -1): { entry: 
     if (e.kind === 'presentation') {
       const pres = p.presentations[e.presentationId]
       if (pres && enabledSlides(pres).length > 0) return { entry: e, ctx: { playlistId: pl.id, entryId: e.id } }
+    } else if (e.kind === 'media' && p.media[e.mediaId]) {
+      return { entry: e, ctx: { playlistId: pl.id, entryId: e.id } }
     }
   }
   return null
@@ -68,12 +77,34 @@ function goToEntry(p: Project, target: { entry: PlaylistEntry; ctx: PlaylistCont
   if (e.kind === 'presentation') {
     const slides = enabledSlides(p.presentations[e.presentationId] as Presentation)
     const slide = dir === 1 ? slides[0] : slides[slides.length - 1]
-    if (slide) take(e.presentationId, slide.id, target.ctx)
+    if (!slide) return
+    // Coming from a video or picture in the service order: take it down so the slide shows.
+    const m = live.get().media
+    if (m && p.media[m.mediaId]?.kind !== 'audio') live.set({ media: null, mediaContext: null })
+    take(e.presentationId, slide.id, target.ctx, dir === 1 ? 'start' : 'end')
+  } else if (e.kind === 'media') {
+    playMedia(e.mediaId, target.ctx)
+    ui.set({ entrySelection: target.ctx })
   }
 }
 
-/** Plays the next / previous item of the Media-tab playlist `ctx` points into (entryId = media id). */
+/** Plays a media entry of a service-order playlist; Next / Previous then continue through that playlist. */
+export function playPlaylistMedia(playlistId: Id, entryId: Id): void {
+  const p = project()
+  const e = p?.playlists[playlistId]?.entries.find((x) => x.id === entryId)
+  if (e?.kind === 'media') playMedia(e.mediaId, { playlistId, entryId })
+}
+
+/**
+ * Plays the next / previous item of the playlist `ctx` points into: a Media-tab playlist
+ * (entryId = media id), or a service-order playlist the media was played from.
+ */
 function stepMediaPlaylist(p: Project, ctx: PlaylistContext, dir: 1 | -1): void {
+  if (p.playlists[ctx.playlistId]) {
+    const target = adjacentEntry(p, ctx, dir)
+    if (target) goToEntry(p, target, dir)
+    return
+  }
   const ids = p.mediaPlaylists[ctx.playlistId]?.mediaIds ?? []
   const i = ids.indexOf(ctx.entryId)
   if (i < 0) return
@@ -118,10 +149,25 @@ function step(dir: 1 | -1): void {
     return
   }
   const index = pres.slides.findIndex((x) => x.id === cursor.slideId)
+  // Points that build line by line: Next reveals the next one, Previous hides the last one,
+  // before moving to another slide.
+  const current = pres.slides[index]
+  if (s.cursor && current) {
+    const total = slidePointCount(current)
+    const step = Math.min(s.buildStep, total)
+    if (dir === 1 && step < total) {
+      live.set({ buildStep: step + 1, takenAt: Date.now() })
+      return
+    }
+    if (dir === -1 && step > 0) {
+      live.set({ buildStep: step - 1, takenAt: Date.now() })
+      return
+    }
+  }
   for (let i = index + dir; i >= 0 && i < pres.slides.length; i += dir) {
     const slide = pres.slides[i] as Slide
     if (slide.enabled) {
-      take(pres.id, slide.id, cursor.context)
+      take(pres.id, slide.id, cursor.context, dir === 1 ? 'start' : 'end')
       return
     }
   }

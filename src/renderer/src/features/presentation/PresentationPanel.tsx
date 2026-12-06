@@ -19,7 +19,7 @@ import {
   Download,
   Palette as PaletteIcon
 } from 'lucide-react'
-import { memo, useMemo, useRef, useState, type ReactElement } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { Background, CanvasSize, Id, MediaAsset, Presentation, Project, Slide } from '@shared/model/types'
 import { useStableCallback } from '../../components/hooks'
 import { EmptyState, IconButton, PanelHeader } from '../../components/ui/Panel'
@@ -163,6 +163,16 @@ function SlideGrid({ project, pres }: { project: Project; pres: Presentation }):
   const bg = inheritedBackground(project, pres)
   const slides = pres.slides
   const groupColors = useMemo(() => new Map(pres.groups.map((g) => [g.id, g.color])), [pres.groups])
+
+  // Opening the presentation (or coming back from the editor): show the selected slide, else the
+  // one last edited, instead of always the top of the deck.
+  useLayoutEffect(() => {
+    const s = ui.get()
+    const target = [s.selectedSlideIds[0], s.lastEditedSlide[pres.id], liveSlideId].find((id) => !!id && pres.slides.some((x) => x.id === id))
+    if (target) gridRef.current?.querySelector(`[data-slide-id="${target}"]`)?.scrollIntoView({ block: 'center' })
+    // Only when the grid mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useZoneHandlers('slides', {
     delete: deleteSelectedSlides,

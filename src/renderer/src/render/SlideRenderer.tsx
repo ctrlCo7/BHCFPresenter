@@ -7,6 +7,7 @@
 import { createContext, memo, useContext, useEffect, useState, type CSSProperties, type ReactElement } from 'react'
 import { mediaUrl, thumbnailUrl } from '@shared/media'
 import type { Background, CanvasSize, Id, MediaAsset, Slide, SlideElement, TextElement } from '@shared/model/types'
+import { buildsLines, isPoint, pointsShownPerElement, textLines } from '@shared/model/points'
 import { hasTokens, resolveTokens, type TimerView } from '@shared/timers'
 import { boxShadowFilter, fillCss, gradientCss, textCss, textShadowCss, VERTICAL_JUSTIFY } from './css'
 import { fittedFontSize } from './textFit'
@@ -91,16 +92,37 @@ export function BackgroundView({ bg, media, mode }: { bg: Background; media: Rec
   }
 }
 
-function TextView({ el }: { el: TextElement }): ReactElement {
+/**
+ * Lines of a text box that reveals its points one by one. Hidden points keep their space, so
+ * the layout (and auto-fit size) never jumps; revealed ones animate in (see render.css).
+ */
+function PointLines({ text, shown, effect }: { text: string; shown: number; effect: string }): ReactElement {
+  let point = 0
+  return (
+    <>
+      {textLines(text).map((line, i) => {
+        const visible = !isPoint(line) || point++ < shown
+        return (
+          <div key={i} className={`sr-point sr-point-${effect}${visible ? ' shown' : ''}`}>
+            {line || '\u00a0'}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+function TextView({ el, pointsShown }: { el: TextElement; pointsShown?: number }): ReactElement {
   const timers = useContext(TimersContext)
   const tokens = hasTokens(el.text)
   const now = useNow(tokens)
   const text = tokens ? resolveTokens(el.text, timers, now) : el.text
   const fontSize = fittedFontSize(tokens ? { ...el, text } : el)
+  const building = pointsShown !== undefined && buildsLines(el)
   return (
     <div className={`sr-text${el.overflow ? ' overflow' : ''}`} style={{ padding: el.padding, backgroundColor: el.fill ?? undefined, justifyContent: VERTICAL_JUSTIFY[el.style.verticalAlign] }}>
       <div className="sr-text-inner" style={{ ...textCss(el.style, fontSize), textShadow: textShadowCss(el.shadow) }}>
-        {text}
+        {building ? <PointLines text={text} shown={pointsShown} effect={el.buildEffect ?? 'rise'} /> : text}
       </div>
     </div>
   )
@@ -110,12 +132,15 @@ export function ElementView({
   el,
   media,
   mode,
-  audio
+  audio,
+  pointsShown
 }: {
   el: SlideElement
   media: Record<Id, MediaAsset>
   mode: RenderMode
   audio: boolean
+  /** Text that builds line by line: how many points are revealed (undefined = all) */
+  pointsShown?: number
 }): ReactElement | null {
   if (el.hidden) return null
   const frame: CSSProperties = {
@@ -129,7 +154,7 @@ export function ElementView({
   let content: ReactElement
   switch (el.type) {
     case 'text':
-      content = <TextView el={el} />
+      content = <TextView el={el} pointsShown={pointsShown} />
       break
     case 'shape':
       content = (
@@ -180,14 +205,19 @@ export interface SlideContentProps {
   audio?: boolean
   /** Element ids not to draw (e.g. the text box being edited in place) */
   hiddenIds?: ReadonlySet<Id>
+  /** Live: points revealed so far on text that builds line by line (undefined = show all) */
+  buildStep?: number
 }
 
 /** A slide at logical canvas size; position it inside a scaled stage. */
-export const SlideContent = memo(function SlideContent({ slide, background, media, mode, audio = false, hiddenIds }: SlideContentProps): ReactElement {
+export const SlideContent = memo(function SlideContent({ slide, background, media, mode, audio = false, hiddenIds, buildStep }: SlideContentProps): ReactElement {
+  const shown = buildStep === undefined ? null : pointsShownPerElement(slide, buildStep)
   return (
     <>
       {background && <BackgroundView bg={background} media={media} mode={mode} />}
-      {slide.elements.map((el) => (hiddenIds?.has(el.id) ? null : <ElementView key={el.id} el={el} media={media} mode={mode} audio={audio} />))}
+      {slide.elements.map((el) =>
+        hiddenIds?.has(el.id) ? null : <ElementView key={el.id} el={el} media={media} mode={mode} audio={audio} pointsShown={shown?.get(el.id)} />
+      )}
     </>
   )
 })

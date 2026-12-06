@@ -3,14 +3,15 @@
  * Backgrounds, Videos, Audio and any the user adds).
  * Selecting one shows only its items in the grid; media dragged from the grid drops onto a row.
  */
-import { Film, Image as ImageIcon, LayoutGrid, Music, Pencil, Play, Plus, Presentation, Sparkles, Trash2, Wallpaper } from 'lucide-react'
+import { ArrowDown, ArrowUp, Film, GripVertical, Image as ImageIcon, LayoutGrid, Music, Pencil, Play, Plus, Presentation, Sparkles, Trash2, Wallpaper } from 'lucide-react'
 import { useState, type ReactElement } from 'react'
 import { MEDIA_PLAYLIST_KINDS, mediaPlaylistAccepts, type Id, type MediaPlaylistKind, type Project } from '@shared/model/types'
-import { currentDrag, endDrag } from '../../services/dragState'
-import { contextMenu, type MenuItem } from '../../store/overlayStore'
+import { beginDrag, currentDrag, dropPositionFor, endDrag, isFileDrag } from '../../services/dragState'
+import { contextMenu, toast, type MenuItem } from '../../store/overlayStore'
 import { ui, useUiStore } from '../../store/uiStore'
 import { playMedia } from '../../live/liveActions'
-import { addToMediaPlaylistWithToast, deleteMediaPlaylistAction, KIND_LABEL, newMediaPlaylist, renameMediaPlaylistAction } from './mediaPlaylistActions'
+import { addToMediaPlaylistWithToast, deleteMediaPlaylistAction, KIND_LABEL, moveMediaPlaylistAction, newMediaPlaylist, renameMediaPlaylistAction, shiftMediaPlaylist } from './mediaPlaylistActions'
+import { importMedia } from './mediaActions'
 import { activeProfile } from '../../engine/tree'
 import { hiddenFromAllMedia } from '../../engine/projectOps'
 
@@ -26,6 +27,9 @@ export function newPlaylistMenu(): MenuItem[] {
 export function MediaPlaylists({ project }: { project: Project }): ReactElement {
   const activeId = useUiStore((s) => s.mediaPlaylistId)
   const [dropId, setDropId] = useState<Id | null>(null)
+  /** Where a dragged playlist would land while reordering */
+  const [reorder, setReorder] = useState<{ id: Id; position: 'before' | 'after' } | null>(null)
+  const order = activeProfile(project).mediaPlaylistOrder
   const active = activeId && activeProfile(project).mediaPlaylistOrder.includes(activeId) ? activeId : null
   const hidden = hiddenFromAllMedia(project)
 
@@ -37,12 +41,31 @@ export function MediaPlaylists({ project }: { project: Project }): ReactElement 
     return payload.ids.filter((m) => mediaPlaylistAccepts(kind, project.media[m]?.kind))
   }
 
+  /** Files dropped from Explorer onto a playlist are imported and added to it. */
+  const importInto = async (id: Id, e: React.DragEvent): Promise<void> => {
+    const paths = Array.from(e.dataTransfer.files)
+      .map((f) => window.bhcf.media.pathForFile(f))
+      .filter(Boolean)
+    if (paths.length === 0) return
+    const imported = await importMedia(paths)
+    const kind = project.mediaPlaylists[id]?.kind
+    const ids = kind ? imported.filter((m) => mediaPlaylistAccepts(kind, m.kind)).map((m) => m.id) : []
+    if (ids.length) addToMediaPlaylistWithToast(id, ids)
+    else if (imported.length && kind) toast.info(`Not added to "${project.mediaPlaylists[id]?.name}"`, `This playlist only holds ${KIND_LABEL[kind].toLowerCase()} items; the files are in All Media.`)
+  }
+
+  const clearDrop = (): void => {
+    setDropId(null)
+    setReorder(null)
+  }
+
   const onContext = (e: React.MouseEvent, id: Id): void => {
     e.preventDefault()
     e.stopPropagation()
     const pl = project.mediaPlaylists[id]
     if (!pl) return
     const first = pl.mediaIds.find((m) => project.media[m])
+    const index = order.indexOf(id)
     contextMenu.fromEvent(e, [
       {
         label: 'Play from Start',
@@ -50,6 +73,9 @@ export function MediaPlaylists({ project }: { project: Project }): ReactElement 
         disabled: !first,
         onSelect: () => first && playMedia(first, { playlistId: id, entryId: first })
       },
+      { type: 'separator' },
+      { label: 'Move Up', icon: <ArrowUp size={14} />, disabled: index <= 0, onSelect: () => shiftMediaPlaylist(id, -1) },
+      { label: 'Move Down', icon: <ArrowDown size={14} />, disabled: index < 0 || index >= order.length - 1, onSelect: () => shiftMediaPlaylist(id, 1) },
       { type: 'separator' },
       { label: 'Rename…', icon: <Pencil size={14} />, onSelect: () => void renameMediaPlaylistAction(id) },
       { label: 'Delete Playlist…', icon: <Trash2 size={14} />, danger: true, onSelect: () => void deleteMediaPlaylistAction(id) }
@@ -69,26 +95,61 @@ export function MediaPlaylists({ project }: { project: Project }): ReactElement 
           <Plus size={13} />
         </button>
       </div>
-      {activeProfile(project).mediaPlaylistOrder.map((id) => {
+      {order.map((id) => {
         const pl = project.mediaPlaylists[id]
         if (!pl) return null
         const Icon = pl.role === 'pw-backgrounds' ? Sparkles : pl.role === 'slide-pictures' ? Presentation : PLAYLIST_ICON[pl.kind]
         return (
           <div
             key={id}
-            className={`media-list-row${active === id ? ' selected' : ''}${dropId === id ? ' drop-inside' : ''}`}
+            className={`media-list-row${active === id ? ' selected' : ''}${dropId === id ? ' drop-inside' : ''}${reorder?.id === id ? ` drop-${reorder.position}` : ''}`}
             title={pl.role === 'pw-backgrounds' ? 'Backgrounds from Templates (hidden from All Media)' : pl.role === 'slide-pictures' ? 'Pictures from imported PowerPoint files (hidden from All Media)' : `${KIND_LABEL[pl.kind]} playlist`}
+            draggable
+            onDragStart={(e) => beginDrag(e, { type: 'mediaPlaylist', id }, pl.name)}
+            onDragEnd={() => {
+              endDrag()
+              clearDrop()
+            }}
             onClick={() => ui.set({ mediaPlaylistId: id })}
             onContextMenu={(e) => onContext(e, id)}
             onDragOver={(e) => {
-              if (acceptedIds(id).length === 0) return
+              const payload = currentDrag()
+              // Reordering playlists: drop above or below this row.
+              if (payload?.type === 'mediaPlaylist') {
+                if (payload.id === id) return clearDrop()
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                const position = dropPositionFor(e, false) as 'before' | 'after'
+                if (reorder?.id !== id || reorder.position !== position) setReorder({ id, position })
+                if (dropId) setDropId(null)
+                return
+              }
+              // Files from Explorer, or media from the grid that this playlist takes.
+              const files = isFileDrag(e)
+              if (!files && acceptedIds(id).length === 0) return
               e.preventDefault()
               e.dataTransfer.dropEffect = 'copy'
               if (dropId !== id) setDropId(id)
             }}
-            onDragLeave={() => setDropId(null)}
+            onDragLeave={clearDrop}
             onDrop={(e) => {
-              setDropId(null)
+              const payload = currentDrag()
+              clearDrop()
+              if (payload?.type === 'mediaPlaylist') {
+                if (payload.id === id) return
+                const position = dropPositionFor(e, false)
+                e.preventDefault()
+                const i = order.indexOf(id)
+                moveMediaPlaylistAction(payload.id, position === 'before' ? id : (order[i + 1] ?? null))
+                endDrag()
+                return
+              }
+              if (isFileDrag(e)) {
+                // preventDefault tells the Media panel's own drop handler these files are taken care of.
+                e.preventDefault()
+                void importInto(id, e)
+                return
+              }
               const ids = acceptedIds(id)
               if (ids.length === 0) return
               e.preventDefault()
@@ -96,6 +157,7 @@ export function MediaPlaylists({ project }: { project: Project }): ReactElement 
               endDrag()
             }}
           >
+            <GripVertical size={12} className="media-list-grip" />
             <Icon size={14} className="media-list-icon" />
             <span className="media-list-name">{pl.name}</span>
             <span className="media-list-count">{pl.mediaIds.length}</span>

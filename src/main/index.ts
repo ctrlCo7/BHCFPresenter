@@ -7,6 +7,7 @@ import { handleMediaProtocol, registerMediaScheme } from './media/mediaProtocol'
 import { listDisplays, registerIpc } from './ipc/registerIpc'
 import { OutputManager } from './output/OutputManager'
 import { ProjectStore } from './project/ProjectStore'
+import { ThemeStore } from './themes/ThemeStore'
 import { RemoteServer } from './remote/RemoteServer'
 import { UpdateService } from './updates/UpdateService'
 import { logGraphicsStatus, setUpGraphics } from './util/graphics'
@@ -25,6 +26,8 @@ if (!app.requestSingleInstanceLock()) {
   const config = new AppConfig()
   const store = new ProjectStore()
   const bibles = new BibleService()
+  // Custom themes live beside the projects in Documents, so app updates never touch them.
+  const themes = new ThemeStore(() => path.join(app.getPath('documents'), 'BHCF Presenter', 'Themes'))
   const getMainWindow = (): BrowserWindow | null => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
   const outputs = new OutputManager(config, getMainWindow, loadRendererPage)
   const remote = new RemoteServer(
@@ -54,7 +57,7 @@ if (!app.requestSingleInstanceLock()) {
       () => store.current?.media ?? null,
       () => config.get().backgroundsDir ?? path.join(app.getPath('documents'), 'Backgrounds')
     )
-    registerIpc({ store, config, outputs, bibles, remote, updates, getMainWindow, projectsRoot })
+    registerIpc({ store, config, outputs, bibles, themes, remote, updates, getMainWindow, projectsRoot })
 
     // Plugging in a projector fires a burst of display events; handle them once it settles, so
     // output windows are not closed and reopened several times in a row.

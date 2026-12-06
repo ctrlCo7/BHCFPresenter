@@ -8,6 +8,7 @@ export type DragPayload =
   | { type: 'node'; scope: TreeScope; id: Id }
   | { type: 'entry'; playlistId: Id; entryId: Id }
   | { type: 'media'; ids: Id[] }
+  | { type: 'mediaPlaylist'; id: Id }
   | { type: 'slides'; presentationId: Id; ids: Id[] }
 
 let current: DragPayload | null = null

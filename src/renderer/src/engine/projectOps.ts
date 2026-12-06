@@ -219,6 +219,7 @@ export function playlistReferencesTo(p: Project, id: Id): number {
 export type NewPlaylistEntry =
   | { kind: 'presentation'; presentationId: Id }
   | { kind: 'header'; title: string; color: string }
+  | { kind: 'media'; mediaId: Id }
 
 export function addPlaylistEntries(p: Project, playlistId: Id, entries: NewPlaylistEntry[], index?: number): Id[] {
   const pl = p.playlists[playlistId]
@@ -226,6 +227,7 @@ export function addPlaylistEntries(p: Project, playlistId: Id, entries: NewPlayl
   const created: PlaylistEntry[] = []
   for (const e of entries) {
     if (e.kind === 'presentation' && !p.presentations[e.presentationId]) continue
+    if (e.kind === 'media' && !p.media[e.mediaId]) continue
     created.push({ ...e, id: newId() })
   }
   const i = index === undefined ? pl.entries.length : Math.max(0, Math.min(index, pl.entries.length))
@@ -365,6 +367,7 @@ export function mediaUsage(p: Project, mediaId: Id): { slides: number; playlistE
     }
   }
   for (const pl of Object.values(p.mediaPlaylists)) if (pl.mediaIds.includes(mediaId)) playlistEntries++
+  for (const pl of Object.values(p.playlists)) if (pl.entries.some((e) => e.kind === 'media' && e.mediaId === mediaId)) playlistEntries++
   return { slides, playlistEntries }
 }
 
@@ -377,6 +380,9 @@ export function removeMediaAssets(p: Project, ids: Id[]): void {
   for (const id of ids) delete p.media[id]
   for (const pl of Object.values(p.mediaPlaylists)) {
     if (pl.mediaIds.some((id) => remove.has(id))) pl.mediaIds = pl.mediaIds.filter((id) => !remove.has(id))
+  }
+  for (const pl of Object.values(p.playlists)) {
+    if (pl.entries.some((e) => e.kind === 'media' && remove.has(e.mediaId))) pl.entries = pl.entries.filter((e) => !(e.kind === 'media' && remove.has(e.mediaId)))
   }
   for (const profile of Object.values(p.profiles)) {
     if (profile.mediaIds.some((id) => remove.has(id))) profile.mediaIds = profile.mediaIds.filter((id) => !remove.has(id))
@@ -458,6 +464,16 @@ export function hiddenFromAllMedia(p: Project, profile: Profile = activeProfile(
 export function deleteMediaPlaylist(p: Project, id: Id): void {
   delete p.mediaPlaylists[id]
   for (const profile of Object.values(p.profiles)) profile.mediaPlaylistOrder = profile.mediaPlaylistOrder.filter((x) => x !== id)
+}
+
+/** Moves a media playlist within the active profile's list, before `beforeId` (null = to the end). */
+export function moveMediaPlaylist(p: Project, id: Id, beforeId: Id | null): void {
+  const order = activeProfile(p).mediaPlaylistOrder
+  const from = order.indexOf(id)
+  if (from < 0 || id === beforeId) return
+  order.splice(from, 1)
+  const to = beforeId === null ? -1 : order.indexOf(beforeId)
+  order.splice(to < 0 ? order.length : to, 0, id)
 }
 
 export function renameMediaPlaylist(p: Project, id: Id, name: string): void {
@@ -596,5 +612,10 @@ export function sendNodeToProfile(p: Project, scope: TreeScope, id: Id, profileI
   }
   target.trees[scope].push(nodeId)
   if (scope === 'library') shareMediaWithProfile(p, profileId, presentationMediaIds(p, leafIdsUnder(p, nodeId)))
+  // Videos / images / audio in the service order go along with the playlist.
+  if (scope === 'playlists') {
+    const mediaIds = leafIdsUnder(p, nodeId).flatMap((plId) => (p.playlists[plId]?.entries ?? []).flatMap((e) => (e.kind === 'media' ? [e.mediaId] : [])))
+    shareMediaWithProfile(p, profileId, mediaIds)
+  }
   return nodeId
 }

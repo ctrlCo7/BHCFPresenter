@@ -76,7 +76,7 @@ function normGradientStops(v: unknown): { color: string; position: number }[] {
   return v.filter(isObj).map((s) => ({ color: str(s.color, '#000000'), position: clamp(num(s.position, 0), 0, 1) }))
 }
 
-function normBackground(v: unknown): Background | null {
+export function normBackground(v: unknown): Background | null {
   if (!isObj(v)) return null
   switch (v.type) {
     case 'none':
@@ -106,7 +106,7 @@ function normBackground(v: unknown): Background | null {
   }
 }
 
-function normTextStyle(v: unknown, base: TextStyle = defaultTextStyle()): TextStyle {
+export function normTextStyle(v: unknown, base: TextStyle = defaultTextStyle()): TextStyle {
   const s = isObj(v) ? v : {}
   return {
     fontFamily: str(s.fontFamily, base.fontFamily),
@@ -157,7 +157,8 @@ function normElement(v: unknown): SlideElement | null {
         padding: Math.max(0, num(v.padding, 0)),
         fill: typeof v.fill === 'string' ? v.fill : null,
         autoFit: bool(v.autoFit, true),
-        ...(v.overflow === true ? { overflow: true } : {})
+        ...(v.overflow === true ? { overflow: true } : {}),
+        ...(v.build === 'lines' ? { build: 'lines' as const, buildEffect: oneOf(v.buildEffect, ['fade', 'rise', 'left', 'zoom'] as const, 'rise') } : {})
       }
     case 'image':
       if (typeof v.mediaId !== 'string') return null
@@ -354,10 +355,11 @@ function normMedia(id: Id, v: unknown): MediaAsset | null {
 }
 
 /**
- * `legacyMedia` collects media entries, which older versions kept in service-order playlists;
- * the caller moves them into Media-tab playlists.
+ * Media entries: projects before schema 4 kept media in service-order playlists in a way later
+ * versions dropped, so `legacyMedia` collects those and the caller moves them into Media-tab
+ * playlists. From schema 4 on, media entries are a regular part of the service order.
  */
-function normPlaylist(id: Id, v: unknown, project: Pick<Project, 'presentations' | 'media'>, legacyMedia: Id[], repairs: string[]): Playlist | null {
+function normPlaylist(id: Id, v: unknown, project: Pick<Project, 'presentations' | 'media'>, legacyMedia: Id[], repairs: string[], version: number): Playlist | null {
   if (!isObj(v)) return null
   const name = str(v.name, 'Playlist')
   const entries: PlaylistEntry[] = []
@@ -367,7 +369,10 @@ function normPlaylist(id: Id, v: unknown, project: Pick<Project, 'presentations'
       if (project.presentations[e.presentationId]) entries.push({ id: e.id, kind: 'presentation', presentationId: e.presentationId })
       else repairs.push(`Removed a missing presentation from playlist "${name}".`)
     } else if (e.kind === 'media' && typeof e.mediaId === 'string') {
-      if (project.media[e.mediaId]) legacyMedia.push(e.mediaId)
+      if (version < 4) {
+        if (project.media[e.mediaId]) legacyMedia.push(e.mediaId)
+      } else if (project.media[e.mediaId]) entries.push({ id: e.id, kind: 'media', mediaId: e.mediaId })
+      else repairs.push(`Removed missing media from playlist "${name}".`)
     } else if (e.kind === 'header') {
       entries.push({ id: e.id, kind: 'header', title: str(e.title, 'Header'), color: str(e.color, '#64748b') })
     }
@@ -606,7 +611,7 @@ export function normalizeProject(raw: unknown): NormalizeResult {
   if (isObj(raw.playlists)) {
     for (const [id, v] of Object.entries(raw.playlists)) {
       const legacyMedia: Id[] = []
-      const p = normPlaylist(id, v, { presentations, media }, legacyMedia, repairs)
+      const p = normPlaylist(id, v, { presentations, media }, legacyMedia, repairs, version)
       if (p) playlists[id] = p
       if (legacyMedia.length) {
         moveLegacyMedia(p?.name ?? 'Playlist', legacyMedia, media, mediaPlaylists, firstMediaOrder)

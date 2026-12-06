@@ -6,6 +6,7 @@ import type { LiveState } from '../../shared/live'
 import { MEDIA_EXTENSIONS, mediaTypeFor, PW_BACKGROUNDS_DIR } from '../../shared/media'
 import type { MediaAsset, Presentation } from '../../shared/model/types'
 import type { BibleService } from '../bible/BibleService'
+import type { ThemeStore } from '../themes/ThemeStore'
 import { sanitizeOutputs, sanitizeRemote, type AppConfig } from '../config/AppConfig'
 import { builtInsNotIn, copyFolderIntoLibrary, copyIntoLibrary, folderAccessMessage, listLibraryDir, resolveLibraryFile } from '../media/BackgroundLibrary'
 import { builtInBackgroundsDir } from '../media/mediaProtocol'
@@ -29,6 +30,7 @@ interface Deps {
   config: AppConfig
   outputs: OutputManager
   bibles: BibleService
+  themes: ThemeStore
   remote: RemoteServer
   updates: UpdateService
   getMainWindow: () => BrowserWindow | null
@@ -57,7 +59,7 @@ function wrap<T>(channel: string, fn: () => Promise<T> | T): Promise<IpcResult<T
     })
 }
 
-export function registerIpc({ store, config, outputs, bibles, remote, updates, getMainWindow, projectsRoot }: Deps): void {
+export function registerIpc({ store, config, outputs, bibles, themes, remote, updates, getMainWindow, projectsRoot }: Deps): void {
   /** Operator-only handler: only the app's own main window may call privileged APIs. */
   const h = <A extends unknown[], T>(channel: string, fn: (event: IpcMainInvokeEvent, ...args: A) => Promise<T> | T): void => {
     ipcMain.handle(channel, (event, ...args): Promise<IpcResult<T>> => {
@@ -358,6 +360,13 @@ export function registerIpc({ store, config, outputs, bibles, remote, updates, g
     if (res.canceled || !res.filePaths[0]) return null
     return bibles.importFile(res.filePaths[0])
   })
+  h(IPC.bibleRemove, (_e, id: unknown) => bibles.remove(String(id)))
+
+  /* ------------------------------ Custom themes ------------------------------ */
+  h(IPC.themesList, () => themes.list())
+  h(IPC.themesSave, (_e, theme: unknown) => themes.save(theme, store.current?.media ?? null))
+  h(IPC.themesRename, (_e, id: unknown, name: unknown) => themes.rename(String(id), String(name)))
+  h(IPC.themesRemove, (_e, id: unknown) => themes.remove(String(id)))
 
   /* ------------------------------ Updates ------------------------------ */
 

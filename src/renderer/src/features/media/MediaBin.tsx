@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarDays, CalendarPlus, Sparkles, Clapperboard, Film, FolderInput, Image as ImageIcon, ImagePlus, ListMinus, ListPlus, Music, Pencil, Play, Repeat, Trash2, Upload, Wallpaper } from 'lucide-react'
+import { BadgeCheck, CalendarDays, CalendarPlus, Sparkles, Clapperboard, Film, FolderInput, Image as ImageIcon, ImagePlus, ListMinus, ListMusic, ListPlus, Music, Pencil, Play, Repeat, Trash2, Upload, Wallpaper } from 'lucide-react'
 import { memo, useMemo, useRef, useState, type ReactElement } from 'react'
 import { mediaUrl, thumbnailUrl } from '@shared/media'
 import { mediaPlaylistAccepts, type Id, type MediaAsset, type MediaPlaylist, type Project } from '@shared/model/types'
@@ -8,8 +8,8 @@ import { fold } from '../../engine/search'
 import { shortcutLabel } from '../../services/commands'
 import { beginDrag, currentDrag, endDrag, isFileDrag } from '../../services/dragState'
 import { setFocusZone, useZoneHandlers } from '../../services/focusZones'
-import { contextMenu, type MenuItem } from '../../store/overlayStore'
-import { useProjectStore } from '../../store/projectStore'
+import { contextMenu, toast, type MenuItem } from '../../store/overlayStore'
+import { applyChange, useProjectStore } from '../../store/projectStore'
 import { ui, useUiStore } from '../../store/uiStore'
 import { MediaPlaylists, newPlaylistMenu } from './MediaPlaylists'
 import { otherProfiles, sendMediaToProfile } from '../profiles/profileActions'
@@ -27,8 +27,8 @@ import { patchSlides } from '../presentation/slideActions'
 import { mediaSetLoop, playBackground, playMedia } from '../../live/liveActions'
 import { useLiveStore } from '../../live/liveStore'
 import { deleteMedia, formatBytes, formatDuration, importMedia, renameMedia, setAsLogo } from './mediaActions'
-import { activeProfile } from '../../engine/tree'
-import { hiddenFromAllMedia } from '../../engine/projectOps'
+import { activeProfile, profilePlaylists } from '../../engine/tree'
+import { addPlaylistEntries, hiddenFromAllMedia } from '../../engine/projectOps'
 import './media.css'
 
 const KIND_ICON = { image: ImageIcon, video: Film, audio: Music } as const
@@ -274,6 +274,23 @@ export function MediaBin(): ReactElement {
             : [])
         ]
       },
+      {
+        type: 'submenu',
+        // The service order in the Playlists panel (next to songs), not the Media-tab playlists.
+        label: 'Add to Service Playlist',
+        icon: <ListMusic size={14} />,
+        items: profilePlaylists(project).length
+          ? profilePlaylists(project).map((pl) => ({
+              label: pl.name,
+              onSelect: () => {
+                applyChange('Add to playlist', (d) => {
+                  addPlaylistEntries(d, pl.id, ids.map((mediaId) => ({ kind: 'media' as const, mediaId })))
+                })
+                toast.success(`Added ${ids.length === 1 ? '1 item' : `${ids.length} items`} to "${pl.name}"`)
+              }
+            }))
+          : [{ label: 'No service playlists yet', disabled: true, onSelect: () => undefined }]
+      },
       ...(playlist
         ? [
             {
@@ -351,9 +368,11 @@ export function MediaBin(): ReactElement {
       }}
       onDrop={(e) => {
         if (!isFileDrag(e)) return
-        e.preventDefault()
         dragDepth.current = 0
         setFileDrop(false)
+        // Already handled by a playlist row (dropped onto a playlist).
+        if (e.defaultPrevented) return
+        e.preventDefault()
         onFilesDropped(e)
       }}
     >

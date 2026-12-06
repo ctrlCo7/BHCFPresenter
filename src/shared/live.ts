@@ -29,6 +29,8 @@ export interface LiveSlide {
   presentationId: Id
   slide: Slide
   transition: TransitionSpec
+  /** Points revealed so far on a slide whose text builds line by line; undefined = show everything */
+  buildStep?: number
 }
 
 export interface LiveBackground {

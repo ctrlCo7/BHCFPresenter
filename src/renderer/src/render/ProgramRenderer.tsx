@@ -63,7 +63,7 @@ export const ProgramRenderer = memo(function ProgramRenderer({ live, width, heig
           <LayerStack
             itemKey={live.slide ? `slide:${live.slide.takeId}` : null}
             spec={slideSpec}
-            node={live.slide ? <SlideContent slide={live.slide.slide} background={null} media={live.assets} mode="output" audio={audio} /> : null}
+            node={live.slide ? <SlideContent slide={live.slide.slide} background={null} media={live.assets} mode="output" audio={audio} buildStep={live.slide.buildStep} /> : null}
           />
           <LayerStack
             itemKey={live.media && mediaAsset ? `media:${live.media.cueId}` : null}

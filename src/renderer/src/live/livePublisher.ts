@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { emptyLiveState, type LiveState } from '@shared/live'
 import type { Project, Slide } from '@shared/model/types'
 import { idleRuntime } from '@shared/timers'
+import { slidePointCount } from '@shared/model/points'
 import { useProjectStore } from '../store/projectStore'
 import { tickAutoAdvance } from './autoAdvance'
 import { pruneLive, resolveBackground, resolveTransition, tickMedia } from './liveActions'
@@ -32,7 +33,16 @@ export function buildLiveState(op: LiveOpState, p: Project): LiveState {
   return {
     seq: ++seq,
     canvas: p.settings.canvas,
-    slide: pres && slide && op.cursor ? { takeId: op.takeId, presentationId: pres.id, slide, transition: resolveTransition(p, pres, slide) } : null,
+    slide:
+      pres && slide && op.cursor
+        ? {
+            takeId: op.takeId,
+            presentationId: pres.id,
+            slide,
+            transition: resolveTransition(p, pres, slide),
+            ...(slidePointCount(slide) > 0 ? { buildStep: op.buildStep } : {})
+          }
+        : null,
     background: background && background.type !== 'none' ? { key: JSON.stringify(background), background } : null,
     presentationName: shownPres?.name ?? '',
     slideIndex: shownIndex,

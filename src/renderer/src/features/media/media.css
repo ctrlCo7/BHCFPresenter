@@ -229,6 +229,22 @@
   background: var(--accent);
   color: #fff;
 }
+.media-list-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.media-list-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.media-list-grip {
+  flex: none;
+  margin-left: -6px;
+  color: var(--text-3);
+  opacity: 0;
+  cursor: grab;
+}
+.media-list-row:hover .media-list-grip {
+  opacity: 1;
+}
 .media-list-row.drop-inside {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);

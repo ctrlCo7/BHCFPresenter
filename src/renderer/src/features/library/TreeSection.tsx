@@ -9,17 +9,21 @@ import {
   ChevronRight,
   Copy,
   FileText,
+  Film,
   Folder,
   FolderOpen,
   FolderPlus,
   Heading,
+  Image as ImageIcon,
   ListMusic,
   ListPlus,
   Music,
   Pencil,
+  Play,
   Plus,
   Trash2,
-  Type
+  Type,
+  Volume2
 } from 'lucide-react'
 import { memo, useMemo, useRef, useState, type ReactElement } from 'react'
 import type { Id, PlaylistEntry, Project, TreeScope } from '@shared/model/types'
@@ -28,6 +32,7 @@ import { moveNode, movePlaylistEntry, type NewPlaylistEntry } from '../../engine
 import { shortcutLabel } from '../../services/commands'
 import { beginDrag, currentDrag, dropPositionFor, endDrag, type DragPayload, type DropPosition } from '../../services/dragState'
 import { setFocusZone, useZoneHandlers } from '../../services/focusZones'
+import { playPlaylistMedia } from '../../live/liveActions'
 import { contextMenu, type MenuItem } from '../../store/overlayStore'
 import { applyChange, useProjectStore } from '../../store/projectStore'
 import { ui, useUiStore } from '../../store/uiStore'
@@ -70,8 +75,12 @@ function entriesFromPayload(project: Project, payload: DragPayload): NewPlaylist
       .filter((id) => project.presentations[id])
       .map((presentationId) => ({ kind: 'presentation', presentationId }))
   }
+  // Videos, images and audio dragged from the Media panel.
+  if (payload.type === 'media') return payload.ids.filter((id) => project.media[id]).map((mediaId) => ({ kind: 'media', mediaId }))
   return []
 }
+
+const MEDIA_ENTRY_ICON = { video: Film, image: ImageIcon, audio: Volume2 } as const
 
 interface DropTarget {
   key: string
@@ -157,6 +166,11 @@ const RowView = memo(function RowView({ row, project, selected, expanded, renami
       name = pres?.name ?? 'Missing presentation'
       icon = pres?.kind === 'song' ? <Music size={14} /> : pres?.kind === 'scripture' ? <BookOpen size={14} /> : <FileText size={14} />
       badge = pres ? String(pres.slides.length) : null
+    } else if (e.kind === 'media') {
+      const asset = project.media[e.mediaId]
+      const Icon = asset ? MEDIA_ENTRY_ICON[asset.kind] : Film
+      name = asset?.name ?? 'Missing media'
+      icon = <Icon size={14} />
     } else {
       name = e.title
       icon = <Heading size={14} />
@@ -192,7 +206,11 @@ const RowView = memo(function RowView({ row, project, selected, expanded, renami
       onDragOver={(e) => onDragOverRow(e, row)}
       onDrop={(e) => onDropRow(e, row)}
       onClick={() => onRowClick(row)}
-      onDoubleClick={() => row.type === 'node' && expandable && onToggle(row.id)}
+      onDoubleClick={() => {
+        if (row.type === 'node' && expandable) onToggle(row.id)
+        // Double-click a video, image or audio entry to play it.
+        else if (row.type === 'entry' && row.entry.kind === 'media') playPlaylistMedia(row.playlistId, row.entry.id)
+      }}
       onContextMenu={(e) => onContext(e, row)}
       role="treeitem"
       aria-selected={selected}
@@ -364,6 +382,12 @@ export function TreeSection({ scope }: { scope: TreeScope }): ReactElement {
     if (row.type === 'entry') {
       const e = row.entry
       return [
+        ...(e.kind === 'media'
+          ? [
+              { label: 'Play', icon: <Play size={14} />, shortcut: 'Double-click', onSelect: () => playPlaylistMedia(row.playlistId, e.id) },
+              { type: 'separator' as const }
+            ]
+          : []),
         ...(e.kind === 'header' ? [{ label: 'Rename Header…', icon: <Pencil size={14} />, onSelect: () => void renameHeader(row.playlistId, e.id) }] : []),
         { label: 'Add Header Below…', icon: <Heading size={14} />, onSelect: () => void addHeader(row.playlistId, row.index + 1) },
         { type: 'separator' },

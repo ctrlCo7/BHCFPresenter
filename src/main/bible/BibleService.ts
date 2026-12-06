@@ -194,4 +194,18 @@ export class BibleService {
     this.entries.set(id, entry)
     return this.readInfo(id, entry)
   }
+
+  /** Deletes an imported translation. Built-in translations ship with the app and cannot be removed. */
+  async remove(id: string): Promise<void> {
+    await this.scan()
+    const entry = this.entries.get(id)
+    if (!entry) throw new AppError('BIBLE_NOT_FOUND', 'That translation is not installed.')
+    if (entry.builtIn) throw new AppError('BIBLE_BUILT_IN', 'Translations that come with BHCF Presenter cannot be deleted.')
+    await fs.rm(entry.file, { force: true })
+    this.entries.delete(id)
+    this.loaded.delete(id)
+    // A built-in translation with the same id was hidden by the imported one: show it again.
+    const builtInFile = path.join(this.builtInDir(), `${id}.json`)
+    if (await fs.stat(builtInFile).then((s) => s.isFile(), () => false)) this.entries.set(id, { file: builtInFile, builtIn: true })
+  }
 }
