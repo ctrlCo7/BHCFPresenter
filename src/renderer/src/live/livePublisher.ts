@@ -50,6 +50,7 @@ export function buildLiveState(op: LiveOpState, p: Project): LiveState {
     next,
     media: op.media,
     backgroundMedia: op.bgMedia,
+    capture: op.capture,
     overlays: op.overlays.flatMap((id) => (p.overlays[id] ? [{ id, slide: p.overlays[id].slide }] : [])),
     logo: op.logo ? logo : null,
     black: op.black,

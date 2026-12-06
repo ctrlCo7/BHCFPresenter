@@ -4,7 +4,7 @@
  * self-contained LiveState that outputs render.
  */
 import { create } from 'zustand'
-import type { MediaPlayback, OutputStatus } from '@shared/live'
+import type { LiveCapture, MediaPlayback, OutputStatus } from '@shared/live'
 import type { Background, Id, TransitionSpec } from '@shared/model/types'
 import type { TimerRuntime } from '@shared/timers'
 
@@ -38,6 +38,8 @@ export interface LiveOpState {
   media: MediaPlayback | null
   /** Live background behind every slide: keeps playing while slides change */
   bgMedia: MediaPlayback | null
+  /** Another program's window or a screen, shown live */
+  capture: LiveCapture | null
   /** Media-tab playlist position of the current media cue (entryId = media id), so Next continues it */
   mediaContext: PlaylistContext | null
   overlays: Id[]
@@ -62,6 +64,7 @@ export const useLiveStore = create<LiveOpState>(() => ({
   logo: false,
   media: null,
   bgMedia: null,
+  capture: null,
   mediaContext: null,
   overlays: [],
   timers: {},

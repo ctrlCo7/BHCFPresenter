@@ -182,6 +182,17 @@ export interface LibraryAddResult {
 }
 
 /** Channel names, kept in one place to avoid typos across processes. */
+/** A window or screen offered for window capture. */
+export interface CaptureSource {
+  id: string
+  name: string
+  kind: 'window' | 'screen'
+  /** Small preview (data URL; empty when the system gave none) */
+  thumbnail: string
+  /** App icon (data URL), windows only */
+  icon: string | null
+}
+
 export const IPC = {
   appInfo: 'app:info',
   appGraphicsInfo: 'app:graphics-info',
@@ -243,6 +254,7 @@ export const IPC = {
   bibleSearch: 'bible:search',
   bibleImport: 'bible:import',
   bibleRemove: 'bible:remove',
+  captureSources: 'capture:sources',
   themesList: 'themes:list',
   themesSave: 'themes:save',
   themesRename: 'themes:rename',
@@ -366,6 +378,10 @@ export interface BhcfApi {
     import(): Promise<BibleInfo | null>
     /** Deletes an imported (not built-in) translation. */
     remove(bibleId: string): Promise<void>
+  }
+  capture: {
+    /** Open windows and screens that can be shown live (BHCF Presenter's own windows excluded) */
+    sources(): Promise<CaptureSource[]>
   }
   /** Custom lyric themes (kept in Documents\BHCF Presenter\Themes) */
   themes: {

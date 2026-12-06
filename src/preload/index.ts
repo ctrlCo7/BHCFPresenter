@@ -92,6 +92,9 @@ const api: BhcfApi = {
     import: () => call(IPC.bibleImport),
     remove: (id) => call(IPC.bibleRemove, id)
   },
+  capture: {
+    sources: () => call(IPC.captureSources)
+  },
   themes: {
     list: () => call(IPC.themesList),
     save: (theme) => call(IPC.themesSave, theme),

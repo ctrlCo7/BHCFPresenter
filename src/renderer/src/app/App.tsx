@@ -90,7 +90,7 @@ export function App(): ReactElement {
   // A newly opened project starts with nothing on screen, gets missing video posters and files
   // older Templates backgrounds into P&W Backgrounds.
   useEffect(() => {
-    live.set({ cursor: null, last: null, heldBackground: null, media: null, mediaContext: null, overlays: [], logo: false, black: false, timers: {} })
+    live.set({ cursor: null, last: null, heldBackground: null, media: null, mediaContext: null, capture: null, overlays: [], logo: false, black: false, timers: {} })
     if (projectId) {
       ensureVideoThumbnails()
       void organizePwBackgrounds()

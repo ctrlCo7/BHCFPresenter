@@ -33,6 +33,16 @@ export interface LiveSlide {
   buildStep?: number
 }
 
+/** Another program's window (or a whole screen) shown live, captured by every output itself. */
+export interface LiveCapture {
+  /** Changes whenever a capture starts (reconnects the stream) */
+  cueId: number
+  /** Electron desktop source id ("window:…" / "screen:…") */
+  sourceId: string
+  name: string
+  fit: MediaFit
+}
+
 export interface LiveBackground {
   /** Same key = same background, which keeps playing across slide changes */
   key: string
@@ -53,6 +63,8 @@ export interface LiveState {
   media: MediaPlayback | null
   /** Looping video/image behind the slides (e.g. a motion background for transparent lyrics) */
   backgroundMedia: MediaPlayback | null
+  /** A captured window or screen, shown above the slide and media cue */
+  capture: LiveCapture | null
   overlays: { id: Id; slide: Slide }[]
   /** Media id of the logo when the logo layer is up */
   logo: Id | null
@@ -79,6 +91,7 @@ export function emptyLiveState(canvas: CanvasSize): LiveState {
     next: null,
     media: null,
     backgroundMedia: null,
+    capture: null,
     overlays: [],
     logo: null,
     black: false,

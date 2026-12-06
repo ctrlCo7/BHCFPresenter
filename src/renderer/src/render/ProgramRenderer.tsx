@@ -7,6 +7,7 @@ import { memo, useMemo, useRef, type ReactElement } from 'react'
 import type { LiveState } from '@shared/live'
 import { mediaUrl } from '@shared/media'
 import type { TransitionSpec } from '@shared/model/types'
+import { CaptureLayer } from './CaptureLayer'
 import { LayerStack } from './LayerStack'
 import { MediaLayer } from './MediaLayer'
 import { BackgroundView, SlideContent, TimersContext } from './SlideRenderer'
@@ -70,6 +71,8 @@ export const ProgramRenderer = memo(function ProgramRenderer({ live, width, heig
             spec={live.fade}
             node={live.media && mediaAsset ? <MediaLayer playback={live.media} asset={mediaAsset} audio={audio} masterVolume={live.masterVolume} /> : null}
           />
+          {/* Window capture: another program's window or a screen. */}
+          <LayerStack itemKey={live.capture ? `capture:${live.capture.cueId}` : null} spec={live.fade} node={live.capture ? <CaptureLayer capture={live.capture} /> : null} />
           {seenOverlays.current.map((id) => {
             const slide = activeOverlays.get(id)
             return (

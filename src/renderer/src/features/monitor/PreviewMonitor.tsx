@@ -89,7 +89,7 @@ export function ProgramMonitor({ compact = false }: { compact?: boolean }): Reac
               )}
             </span>
           ) : (
-            <span className="muted">{view.media ? 'Media cue' : 'No slide on screen'}</span>
+            <span className="muted">{view.capture ? `Window capture: ${view.capture.name}` : view.media ? 'Media cue' : 'No slide on screen'}</span>
           )}
           <span className="muted">{openOutputs.length ? openOutputs.map((o) => `${o.name} → ${o.displayLabel}`).join(' · ') : 'Outputs off'}</span>
         </div>

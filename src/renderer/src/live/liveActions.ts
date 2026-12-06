@@ -1,6 +1,6 @@
 /** Live operations: take, next/previous (across playlist items), clear, black, logo, media, overlays, timers. */
 import { mediaPosition } from '@shared/live'
-import type { Background, Id, PlaylistEntry, Presentation, Project, Slide, TransitionSpec } from '@shared/model/types'
+import type { Background, Id, MediaFit, PlaylistEntry, Presentation, Project, Slide, TransitionSpec } from '@shared/model/types'
 import { elapsedMs, idleRuntime } from '@shared/timers'
 import { slidePointCount } from '@shared/model/points'
 import { toast } from '../store/overlayStore'
@@ -46,7 +46,7 @@ export function take(presentationId: Id, slideId: Id, context?: PlaylistContext 
   }
   const cursor: LiveCursor = { presentationId, slideId, context: ctx }
   const buildStep = points === 'end' ? slidePointCount(target) : 0
-  live.set((s) => ({ cursor, last: cursor, takeId: s.takeId + 1, takenAt: Date.now(), buildStep, logo: false, heldBackground: null, overlays: withoutScreens(s.overlays) }))
+  live.set((s) => ({ cursor, last: cursor, takeId: s.takeId + 1, takenAt: Date.now(), buildStep, logo: false, heldBackground: null, capture: null, overlays: withoutScreens(s.overlays) }))
   syncUi(cursor)
 }
 
@@ -197,7 +197,7 @@ export function clearSlide(): void {
 }
 
 export function clearAll(): void {
-  live.set({ cursor: null, heldBackground: null, media: null, bgMedia: null, mediaContext: null, overlays: [], logo: false, black: false })
+  live.set({ cursor: null, heldBackground: null, media: null, bgMedia: null, mediaContext: null, capture: null, overlays: [], logo: false, black: false })
 }
 
 export function toggleBlack(): void {
@@ -236,8 +236,36 @@ export function playMedia(mediaId: Id, context: PlaylistContext | null = null, l
     },
     mediaContext: context,
     // A video/image cue replaces the slide on screen; audio plays underneath it.
-    ...(asset.kind === 'audio' ? {} : { cursor: null, heldBackground: null, logo: false, overlays: withoutScreens(s.overlays) })
+    ...(asset.kind === 'audio' ? {} : { cursor: null, heldBackground: null, logo: false, capture: null, overlays: withoutScreens(s.overlays) })
   }))
+}
+
+/**
+ * Shows another program's window (or a whole screen) live. Like a video cue it replaces the
+ * slide; taking a slide, playing a video or Clear All takes it down. The window's sound is not captured.
+ */
+export function showCapture(sourceId: string, name: string, fit: MediaFit = 'contain'): void {
+  const p = project()
+  live.set((s) => {
+    const visualMedia = s.media && p?.media[s.media.mediaId]?.kind !== 'audio'
+    return {
+      capture: { cueId: ++cueSeq, sourceId, name, fit },
+      cursor: null,
+      heldBackground: null,
+      logo: false,
+      overlays: withoutScreens(s.overlays),
+      ...(visualMedia ? { media: null, mediaContext: null } : {})
+    }
+  })
+}
+
+export function stopCapture(): void {
+  live.set({ capture: null })
+}
+
+/** Fit (whole window, letterboxed) or Fill (cropped to the screen). */
+export function setCaptureFit(fit: MediaFit): void {
+  live.set((s) => (s.capture ? { capture: { ...s.capture, fit } } : {}))
 }
 
 /**
@@ -350,6 +378,7 @@ export function toggleOverlay(id: Id): void {
       cursor: null,
       heldBackground: pres && slide ? resolveBackground(p, pres, slide) : s.heldBackground,
       logo: false,
+      capture: null,
       ...(visualMedia ? { media: null, mediaContext: null } : {})
     }
   })

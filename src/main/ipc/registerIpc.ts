@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, screen, shell, type IpcMainInvokeEvent } from 'electron'
 import { IPC, type AppInfo, type OnlineProvider, type DisplayInfo, type IpcResult, type LibraryListing, type RecentProject, type RemoteSnapshot, type ThemePreference } from '../../shared/ipc'
 import type { LiveState } from '../../shared/live'
 import { MEDIA_EXTENSIONS, mediaTypeFor, PW_BACKGROUNDS_DIR } from '../../shared/media'
@@ -361,6 +361,22 @@ export function registerIpc({ store, config, outputs, bibles, themes, remote, up
     return bibles.importFile(res.filePaths[0])
   })
   h(IPC.bibleRemove, (_e, id: unknown) => bibles.remove(String(id)))
+
+  /* ------------------------------ Window capture ------------------------------ */
+  h(IPC.captureSources, async () => {
+    const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: true })
+    // Never offer our own windows: capturing an output window would show it inside itself.
+    const own = new Set(BrowserWindow.getAllWindows().map((w) => w.getMediaSourceId()))
+    return sources
+      .filter((s) => !own.has(s.id) && s.name.trim() !== '')
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        kind: s.id.startsWith('screen:') ? ('screen' as const) : ('window' as const),
+        thumbnail: s.thumbnail.isEmpty() ? '' : s.thumbnail.toDataURL(),
+        icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : null
+      }))
+  })
 
   /* ------------------------------ Custom themes ------------------------------ */
   h(IPC.themesList, () => themes.list())

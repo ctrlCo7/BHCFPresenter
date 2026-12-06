@@ -12,7 +12,7 @@ export type AppMode = 'show' | 'edit' | 'live'
 /** What the slide editor is editing: a presentation slide or an overlay. */
 export type EditTarget = { kind: 'slide'; presentationId: Id; slideId: Id } | { kind: 'overlay'; overlayId: Id }
 
-export type BottomTab = 'media' | 'bible'
+export type BottomTab = 'media' | 'bible' | 'capture'
 
 /** Tab under the Program monitor in Show mode. */
 export type RightTab = 'preview' | 'overlays' | 'timers'
@@ -118,7 +118,7 @@ export const useUiStore = create<UiState>()(
         return {
           ...current,
           thumbWidth: typeof p.thumbWidth === 'number' ? p.thumbWidth : current.thumbWidth,
-          bottomTab: p.bottomTab === 'bible' ? 'bible' : 'media',
+          bottomTab: p.bottomTab === 'bible' || p.bottomTab === 'capture' ? p.bottomTab : 'media',
           // Overlays and timers used to be bottom tabs; they now sit under the Program monitor.
           rightTab: p.rightTab === 'overlays' || p.rightTab === 'timers' ? p.rightTab : (p.bottomTab as string) === 'overlays' || (p.bottomTab as string) === 'timers' ? (p.bottomTab as RightTab) : 'preview',
           bibleId: typeof p.bibleId === 'string' ? p.bibleId : null,
