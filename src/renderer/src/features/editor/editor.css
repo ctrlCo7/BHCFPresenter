@@ -114,14 +114,19 @@
 }
 .edit-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 10px;
+  gap: 4px 6px;
+  min-height: 40px;
+  padding: 4px 10px;
   background: var(--bg-1);
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
   flex: none;
+}
+/* On narrow windows the buttons wrap to a second row instead of scrolling out of sight. */
+.edit-toolbar > .btn {
+  flex: none;
+  white-space: nowrap;
 }
 .edit-title {
   max-width: 220px;
