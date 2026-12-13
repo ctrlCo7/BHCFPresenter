@@ -229,7 +229,7 @@ async function probeAndStore(asset: MediaAsset): Promise<void> {
  * A JPEG data URL of one frame about 1 s into a video (earlier for very short clips). The video
  * is unloaded straight after, so no decoder stays busy with it.
  */
-export function captureVideoFrame(src: string, duration: number | null = null, width = 480): Promise<string> {
+export function captureVideoFrame(src: string, duration: number | null = null, width = 480, at?: number): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     const video = document.createElement('video')
     video.muted = true
@@ -246,7 +246,7 @@ export function captureVideoFrame(src: string, duration: number | null = null, w
     }, 20000)
     video.onloadeddata = () => {
       const d = duration ?? (Number.isFinite(video.duration) ? video.duration : 2)
-      video.currentTime = Math.min(1, d / 2)
+      video.currentTime = at !== undefined ? Math.min(Math.max(0, at), Math.max(0, d - 0.05)) : Math.min(1, d / 2)
     }
     video.onseeked = () => {
       const h = Math.round((width * (video.videoHeight || 9)) / (video.videoWidth || 16))
@@ -274,6 +274,25 @@ async function createVideoThumbnail(asset: MediaAsset, duration: number | null):
     const dataUrl = await captureVideoFrame(mediaUrl(asset.fileName), duration)
     const thumbnail = await window.bhcf.media.saveThumbnail(asset.id, dataUrl)
     queueMediaPatch(asset.id, { thumbnail })
+  } catch (err) {
+    window.bhcf.app.log('warn', `Thumbnail for ${asset.name} failed: ${errorMessage(err)}`)
+  }
+}
+
+/** Remakes a video's poster from the frame at `at` seconds (e.g. its start time set in Inspect). */
+export async function refreshVideoThumbnail(asset: MediaAsset, at: number): Promise<void> {
+  try {
+    const dataUrl = await captureVideoFrame(mediaUrl(asset.fileName), asset.durationSec, 480, at)
+    const thumbnail = await window.bhcf.media.saveThumbnail(asset.id, dataUrl)
+    applyChange(
+      'Media thumbnail',
+      (d) => {
+        const m = d.media[asset.id]
+        // Same file name as before: a new value makes the tiles load the new picture.
+        if (m) m.thumbnail = thumbnail
+      },
+      { history: false }
+    )
   } catch (err) {
     window.bhcf.app.log('warn', `Thumbnail for ${asset.name} failed: ${errorMessage(err)}`)
   }

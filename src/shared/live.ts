@@ -21,6 +21,10 @@ export interface MediaPlayback {
   volume: number
   muted: boolean
   fit: MediaFit
+  /** Trim set in Inspect: playback starts here and loops back to it (seconds) */
+  startSec?: number
+  /** Trim set in Inspect: playback stops (or loops) here (seconds) */
+  endSec?: number
 }
 
 export interface LiveSlide {
@@ -29,8 +33,10 @@ export interface LiveSlide {
   presentationId: Id
   slide: Slide
   transition: TransitionSpec
-  /** Points revealed so far on a slide whose text builds line by line; undefined = show everything */
+  /** Clicks made on the slide's animations; undefined = no animations (show everything) */
   buildStep?: number
+  /** Play the entrances of the latest click (false after going back with Previous) */
+  buildAnimate?: boolean
 }
 
 /** Another program's window (or a whole screen) shown live, captured by every output itself. */
@@ -104,12 +110,30 @@ export function emptyLiveState(canvas: CanvasSize): LiveState {
   }
 }
 
-/** Current playback position in seconds (wrapped when looping and the duration is known). */
+/**
+ * The part of the file a cue plays: from its start trim to its end trim (or the end of the file).
+ * `end` is null when neither an end trim nor the duration is known.
+ */
+export function clipRange(m: Pick<MediaPlayback, 'startSec' | 'endSec'>, durationSec: number | null): { start: number; end: number | null } {
+  const d = durationSec && durationSec > 0 ? durationSec : null
+  let start = Math.max(0, m.startSec ?? 0)
+  if (d !== null && start >= d - 0.1) start = 0
+  let end = m.endSec ?? d
+  if (end !== null && d !== null) end = Math.min(end, d)
+  if (end !== null && end <= start + 0.1) end = d
+  return { start, end }
+}
+
+/** Current playback position in seconds (wrapped between the trims when looping). */
 export function mediaPosition(m: MediaPlayback, now: number, durationSec: number | null): number {
   const raw = m.playing ? m.anchorPos + (now - m.anchorAt) / 1000 : m.anchorPos
-  if (durationSec && durationSec > 0) {
-    if (m.loop) return ((raw % durationSec) + durationSec) % durationSec
-    return Math.min(raw, durationSec)
+  const { start, end } = clipRange(m, durationSec)
+  if (end !== null && end > start) {
+    if (m.loop) {
+      const len = end - start
+      return start + ((((raw - start) % len) + len) % len)
+    }
+    return Math.min(raw, end)
   }
   return Math.max(0, raw)
 }

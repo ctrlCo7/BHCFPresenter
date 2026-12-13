@@ -81,7 +81,8 @@ export async function saveThumbnail(mediaDir: string, assetId: string, dataUrl: 
   if (!m) throw new AppError('INVALID_IMAGE', 'Thumbnail must be a JPEG data URL.')
   const bytes = Buffer.from(m[1] as string, 'base64')
   if (bytes.length > MAX_THUMB_BYTES) throw new AppError('TOO_LARGE', 'Thumbnail too large.')
-  const name = `${assetId}.jpg`
+  // A new name each time, so a remade poster (e.g. from a new start time) isn't served from cache.
+  const name = `${assetId}-${Date.now().toString(36)}.jpg`
   await fs.mkdir(path.join(mediaDir, THUMBS_DIR), { recursive: true })
   await fs.writeFile(path.join(mediaDir, THUMBS_DIR, name), bytes)
   return name

@@ -4,7 +4,7 @@
  * so the operator's monitor and every output stay in sync without streaming frames.
  */
 import { useEffect, useRef, type ReactElement } from 'react'
-import { mediaPosition, type MediaPlayback } from '@shared/live'
+import { clipRange, mediaPosition, type MediaPlayback } from '@shared/live'
 import { mediaUrl } from '@shared/media'
 import type { MediaAsset } from '@shared/model/types'
 
@@ -25,6 +25,7 @@ export function MediaLayer({
   showVideo?: boolean
 }): ReactElement | null {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null)
+  const trimmed = playback.startSec !== undefined || playback.endSec !== undefined
 
   useEffect(() => {
     const el = ref.current
@@ -33,16 +34,20 @@ export function MediaLayer({
       const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : asset.durationSec
       const target = mediaPosition(playback, Date.now(), duration)
       if (Math.abs(el.currentTime - target) > DRIFT_TOLERANCE_S) el.currentTime = target
-      const ended = !playback.loop && duration !== null && target >= duration - 0.05
+      const end = clipRange(playback, duration).end
+      const ended = !playback.loop && end !== null && target >= end - 0.05
       if (playback.playing && el.paused && !ended) void el.play().catch(() => undefined)
       if ((!playback.playing || ended) && !el.paused) el.pause()
     }
     sync()
     const timer = window.setInterval(sync, 1000)
     el.addEventListener('loadedmetadata', sync)
+    // A trimmed cue must stop (or loop back) right at its end time, not up to a second later.
+    if (trimmed) el.addEventListener('timeupdate', sync)
     return () => {
       window.clearInterval(timer)
       el.removeEventListener('loadedmetadata', sync)
+      el.removeEventListener('timeupdate', sync)
     }
   }, [playback, asset.durationSec])
 
@@ -59,7 +64,7 @@ export function MediaLayer({
   }
   if (asset.kind === 'audio') {
     // Audio cues are invisible; only the audio target loads them.
-    return audio ? <audio ref={ref} src={src} preload="auto" loop={playback.loop} /> : null
+    return audio ? <audio ref={ref} src={src} preload="auto" loop={playback.loop && !trimmed} /> : null
   }
   return (
     <video
@@ -69,7 +74,8 @@ export function MediaLayer({
       src={src}
       preload="auto"
       playsInline
-      loop={playback.loop}
+      // Trimmed cues loop between their start and end times (see sync), not over the whole file.
+      loop={playback.loop && !trimmed}
     />
   )
 }

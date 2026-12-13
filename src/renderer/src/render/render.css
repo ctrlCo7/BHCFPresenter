@@ -47,28 +47,89 @@
   overflow-wrap: break-word;
 }
 
-/* Points revealed one by one (live). Hidden points keep their space; the transition is set only
-   on revealed points, so revealing animates while hiding (Previous) is instant. */
-.sr-point {
+/* Slide animations (live). A hidden element or line keeps its space; one entering now plays a
+   keyframe animation (with its delay), and going back hides it at once. */
+.sr-anim {
+  position: absolute;
+  inset: 0;
+  --anim-d: 80px;
+}
+.sr-line {
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  --anim-d: 0.6em;
 }
-.sr-point:not(.shown) {
+.sr-anim-hidden {
   opacity: 0;
 }
-.sr-point-rise:not(.shown) {
-  transform: translateY(0.6em);
+.sr-anim-in {
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.sr-point-left:not(.shown) {
-  transform: translateX(-1.5em);
+.sr-anim-fade {
+  animation-name: sr-in-fade;
 }
-.sr-point-zoom:not(.shown) {
-  transform: scale(0.8);
+.sr-anim-rise {
+  animation-name: sr-in-rise;
 }
-.sr-point.shown {
-  transition:
-    opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+.sr-anim-drop {
+  animation-name: sr-in-drop;
+}
+.sr-anim-left {
+  animation-name: sr-in-left;
+}
+.sr-anim-right {
+  animation-name: sr-in-right;
+}
+.sr-anim-zoom {
+  animation-name: sr-in-zoom;
+}
+.sr-anim-wipe {
+  animation-name: sr-in-wipe;
+  animation-timing-function: linear;
+}
+@keyframes sr-in-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sr-in-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--anim-d));
+  }
+}
+@keyframes sr-in-drop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--anim-d) * -1));
+  }
+}
+@keyframes sr-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--anim-d) * -2.5));
+  }
+}
+@keyframes sr-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--anim-d) * 2.5));
+  }
+}
+@keyframes sr-in-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes sr-in-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
 }
 
 .sr-missing {

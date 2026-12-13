@@ -4,6 +4,7 @@ import { formatReference, parseReference, type BibleBook, type BibleInfo, type V
 import { matchingBook, scripturePresentation, type ParallelLayout } from '@shared/model/scripture'
 import type { Id, Presentation, Project } from '@shared/model/types'
 import { IconButton, PanelHeader } from '../../components/ui/Panel'
+import { sessionValue, useSessionState } from '../../components/hooks'
 import { Select, Toggle } from '../../components/ui/fields'
 import { addFolder, addPlaylistEntries, addPresentation } from '../../engine/projectOps'
 import { take } from '../../live/liveActions'
@@ -32,21 +33,31 @@ export function BiblePanel(): ReactElement {
   const layout = useUiStore((s) => s.bibleLayout)
   const [bibles, setBibles] = useState<BibleInfo[]>([])
   const [books, setBooks] = useState<BibleBook[]>([])
-  const [book, setBook] = useState(42) // John
-  const [chapter, setChapter] = useState(3)
+  // Where the operator was (book, chapter, selection, search) survives switching tabs and modes.
+  const [book, setBook] = useSessionState('bible.book', 42) // John
+  const [chapter, setChapter] = useSessionState('bible.chapter', 3)
   const [verses, setVerses] = useState<Verse[]>([])
   const [books2, setBooks2] = useState<BibleBook[]>([])
   const [verses2, setVerses2] = useState<Verse[]>([])
-  const [selected, setSelected] = useState<number[]>([])
-  const [anchor, setAnchor] = useState<number | null>(null)
-  const [reference, setReference] = useState('')
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<Verse[] | null>(null)
+  const [selected, setSelected] = useSessionState<number[]>('bible.selected', [])
+  const [anchor, setAnchor] = useSessionState<number | null>('bible.anchor', null)
+  const [reference, setReference] = useSessionState('bible.reference', '')
+  const [query, setQuery] = useSessionState('bible.query', '')
+  const [results, setResults] = useSessionState<Verse[] | null>('bible.results', null)
   /** Verse to bring into view once its chapter is showing (after Go to, a search result or a new chapter). */
   const [scrollTarget, setScrollTarget] = useState<{ book: number; chapter: number; verse: number } | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const [perSlide, setPerSlide] = useState('1')
-  const [numbers, setNumbers] = useState(true)
+  const [perSlide, setPerSlide] = useSessionState('bible.perSlide', '1')
+  const [numbers, setNumbers] = useSessionState('bible.numbers', true)
+
+  // Remember the scroll position when the panel goes away; put it back once the verses are showing.
+  const restoreScroll = useRef(sessionValue.get<number>('bible.scroll') ?? null)
+  useEffect(() => {
+    const body = bodyRef.current
+    return () => {
+      if (body) sessionValue.set('bible.scroll', body.scrollTop)
+    }
+  }, [])
 
   const bible = bibles.find((b) => b.id === bibleId) ?? bibles[0]
   // Second translation for bilingual slides (never the same as the first).
@@ -98,6 +109,14 @@ export function BiblePanel(): ReactElement {
       .catch(() => setVerses2([]))
   }, [bible2, book2, chapter])
   const alt = useMemo(() => new Map(verses2.map((v) => [v.verse, v.text])), [verses2])
+
+  useLayoutEffect(() => {
+    const top = restoreScroll.current
+    if (top === null || scrollTarget) return
+    if (!results && verses.length === 0) return
+    restoreScroll.current = null
+    bodyRef.current?.scrollTo({ top })
+  }, [verses, results, scrollTarget])
 
   // Scroll the verse list once the wanted chapter has loaded (it loads asynchronously).
   useLayoutEffect(() => {

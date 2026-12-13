@@ -6,12 +6,21 @@ import {
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
+  ArrowDown,
+  ArrowUp,
   Bold,
   Italic,
+  Play,
   Underline
 } from 'lucide-react'
-import type { ReactElement } from 'react'
-import type { Background, Id, MediaAsset, Project, Shadow, Slide, SlideElement, TextStyle } from '@shared/model/types'
+import { useEffect, type ReactElement } from 'react'
+import { ANIMATION_EFFECTS, animatedElements, moveAnimation, newAnimation, renumberAnimations } from '@shared/model/animations'
+import { toLyricTheme } from '@shared/model/customThemes'
+import { applyThemeToElement, LYRIC_THEMES } from '@shared/model/themes'
+import type { AnimationEffect, AnimationTrigger, Background, ElementAnimation, Id, MediaAsset, Project, Shadow, Slide, SlideElement, TextStyle } from '@shared/model/types'
+import { targetSlide } from '../../engine/elementOps'
+import { loadCustomThemes, useCustomThemes } from '../backgrounds/customThemeActions'
+import { openAnimationPreview } from './AnimationPreview'
 import { FontPicker } from '../../components/ui/FontPicker'
 import { ColorField, NumberField, Row, Section, Segmented, Select, Slider, TextInput, Toggle } from '../../components/ui/fields'
 import { applyChange } from '../../store/projectStore'
@@ -48,6 +57,162 @@ function ApplyStyleButtons(): ReactElement | null {
         More options…
       </button>
     </div>
+  )
+}
+
+/** Applies a built-in or saved theme to the selected text box(es) only, not the whole presentation. */
+function TextThemeRow(): ReactElement {
+  const custom = useCustomThemes((s) => s.themes)
+  const loaded = useCustomThemes((s) => s.loaded)
+  const canvas = useProjectStore((s) => s.project?.settings.canvas)
+  useEffect(() => {
+    if (!loaded) void loadCustomThemes()
+  }, [loaded])
+  const options = [
+    { value: '', label: 'Apply a theme to this text…' },
+    ...custom.map((t) => ({ value: `custom:${t.id}`, label: `★ ${t.name}` })),
+    ...LYRIC_THEMES.map((t) => ({ value: t.id, label: t.name }))
+  ]
+  return (
+    <Row label="Theme">
+      <Select
+        value=""
+        options={options}
+        onChange={(id) => {
+          if (!id || !canvas) return
+          const saved = custom.find((t) => `custom:${t.id}` === id)
+          const theme = saved ? toLyricTheme(saved, undefined) : LYRIC_THEMES.find((t) => t.id === id)
+          if (theme) editElements(`Theme ${theme.name}`, (x) => x.type === 'text' && applyThemeToElement(x, theme, canvas))
+        }}
+        width={210}
+      />
+    </Row>
+  )
+}
+
+const TRIGGERS: { value: AnimationTrigger; label: string }[] = [
+  { value: 'click', label: 'On click' },
+  { value: 'with', label: 'With previous' },
+  { value: 'after', label: 'After previous' }
+]
+
+/** Entrance animation of one element, and its place in the slide's animation order. */
+function AnimationSection({ el }: { el: SlideElement }): ReactElement {
+  const target = useUiStore((s) => s.editTarget)
+  const slide = useProjectStore((s) => (s.project && target ? targetSlide(s.project, target) : undefined))
+  const a = el.animation
+  const order = slide ? animatedElements(slide) : []
+  const pos = order.findIndex((x) => x.id === el.id)
+  const edit = (label: string, fn: (x: ElementAnimation) => void, coalesce?: string): void =>
+    editElements(label, (x) => x.animation && fn(x.animation), coalesce, [el.id])
+  const setEffect = (v: string): void => {
+    if (v === 'none') {
+      editSlide('Remove animation', (s) => {
+        const x = s.elements.find((e) => e.id === el.id)
+        if (x) delete x.animation
+        renumberAnimations(s)
+      })
+    } else if (a) edit('Animation effect', (x) => (x.effect = v as AnimationEffect))
+    else {
+      editSlide('Add animation', (s) => {
+        const x = s.elements.find((e) => e.id === el.id)
+        if (x) x.animation = newAnimation(s, v as AnimationEffect)
+      })
+    }
+  }
+  return (
+    <Section title="Animation">
+      <Row label="Effect">
+        <Select value={a?.effect ?? 'none'} options={[{ value: 'none', label: 'None' }, ...ANIMATION_EFFECTS]} onChange={setEffect} width={170} />
+      </Row>
+      {a && (
+        <>
+          <Row label="Start">
+            <Select value={a.trigger} options={TRIGGERS} onChange={(trigger) => edit('Animation start', (x) => (x.trigger = trigger))} width={170} />
+          </Row>
+          <Row label="Speed / delay">
+            <NumberField value={a.durationMs / 1000} min={0.1} max={10} step={0.1} suffix="s" title="How long the animation takes" onChange={(v) => edit('Animation speed', (x) => (x.durationMs = Math.round(Math.max(0.1, v) * 1000)), 'anim-speed')} />
+            <NumberField value={a.delayMs / 1000} min={0} max={60} step={0.1} suffix="s" title="Wait before it starts" onChange={(v) => edit('Animation delay', (x) => (x.delayMs = Math.round(Math.max(0, v) * 1000)), 'anim-delay')} />
+          </Row>
+          {el.type === 'text' && (
+            <Row label="Text">
+              <Toggle
+                checked={!!a.byLine}
+                label="One line at a time"
+                onChange={(on) =>
+                  edit('Animate by line', (x) => {
+                    if (on) x.byLine = true
+                    else delete x.byLine
+                  })
+                }
+              />
+            </Row>
+          )}
+          <Row label="Order">
+            <span className="anim-order">
+              {pos + 1} of {order.length}
+            </span>
+            <button className="icon-btn" title="Play earlier" disabled={pos <= 0} onClick={() => editSlide('Animation order', (s) => moveAnimation(s, el.id, -1))}>
+              <ArrowUp size={13} />
+            </button>
+            <button className="icon-btn" title="Play later" disabled={pos < 0 || pos >= order.length - 1} onClick={() => editSlide('Animation order', (s) => moveAnimation(s, el.id, 1))}>
+              <ArrowDown size={13} />
+            </button>
+          </Row>
+          <div className="muted inspector-tip">
+            Live: "On click" waits for Next (Space, arrow, clicker or remote). {el.type === 'text' && a.byLine ? 'Each line of this text box then needs its own click. ' : ''}The numbers on the slide show the order.
+          </div>
+        </>
+      )}
+      {target && (
+        <button className="btn" onClick={() => openAnimationPreview(target)}>
+          <Play size={13} /> Preview Animations
+        </button>
+      )}
+    </Section>
+  )
+}
+
+/** The slide's animations in the order they play, with buttons to reorder them. */
+function AnimationOrderSection({ slide, target }: { slide: Slide; target: EditTarget }): ReactElement {
+  const order = animatedElements(slide)
+  const label = (el: SlideElement): string => (el.type === 'text' ? el.text.split('\n').find((l) => l.trim()) || el.name : el.name)
+  const effect = (a: ElementAnimation): string => ANIMATION_EFFECTS.find((e) => e.value === a.effect)?.label ?? a.effect
+  return (
+    <Section title="Animations">
+      {order.length === 0 ? (
+        <div className="muted inspector-tip">No animations on this slide. Select a text box, picture or shape and pick an effect under Animation to make it appear on a click, like in PowerPoint.</div>
+      ) : (
+        <ol className="anim-list">
+          {order.map((el, i) => {
+            const a = el.animation as ElementAnimation
+            return (
+              <li key={el.id}>
+                <span className="anim-num">{i + 1}</span>
+                <button className="anim-name" title="Select it" onClick={() => useUiStore.setState({ selectedElementIds: [el.id] })}>
+                  <b>{label(el)}</b>
+                  <span className="muted">
+                    {effect(a)} · {TRIGGERS.find((t) => t.value === a.trigger)?.label}
+                    {a.byLine ? ' · by line' : ''}
+                  </span>
+                </button>
+                <button className="icon-btn" title="Play earlier" disabled={i === 0} onClick={() => editSlide('Animation order', (s) => moveAnimation(s, el.id, -1))}>
+                  <ArrowUp size={13} />
+                </button>
+                <button className="icon-btn" title="Play later" disabled={i === order.length - 1} onClick={() => editSlide('Animation order', (s) => moveAnimation(s, el.id, 1))}>
+                  <ArrowDown size={13} />
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {order.length > 0 && (
+        <button className="btn" onClick={() => openAnimationPreview(target)}>
+          <Play size={13} /> Preview Animations
+        </button>
+      )}
+    </Section>
   )
 }
 
@@ -157,44 +322,7 @@ function TextSection({ el }: { el: Extract<SlideElement, { type: 'text' }> }): R
           }
         />
       </Row>
-      <Row label="Points">
-        <Toggle
-          checked={el.build === 'lines'}
-          label="Reveal lines one by one"
-          onChange={(on) =>
-            editElements('Reveal points', (x) => {
-              if (x.type !== 'text') return
-              if (on) {
-                x.build = 'lines'
-                x.buildEffect = x.buildEffect ?? 'rise'
-              } else {
-                delete x.build
-                delete x.buildEffect
-              }
-            })
-          }
-        />
-      </Row>
-      {el.build === 'lines' && (
-        <>
-          <Row label="Animation">
-            <Select
-              value={el.buildEffect ?? 'rise'}
-              options={[
-                { value: 'rise', label: 'Rise up' },
-                { value: 'fade', label: 'Fade in' },
-                { value: 'left', label: 'Slide from left' },
-                { value: 'zoom', label: 'Zoom in' }
-              ]}
-              onChange={(buildEffect) => editElements('Point animation', (x) => x.type === 'text' && (x.buildEffect = buildEffect))}
-              width={150}
-            />
-          </Row>
-          <div className="muted inspector-tip">
-            Live: the slide starts without these lines; each Next (Space, arrow, clicker or remote) shows the next line, Previous hides it. Blank lines are skipped. Thumbnails and the stage display always show every line.
-          </div>
-        </>
-      )}
+      <TextThemeRow />
       <ApplyStyleButtons />
       <div className="muted inspector-tip">Tokens: {'{clock}'} shows the time, {'{timer:Name}'} shows a timer.</div>
     </Section>
@@ -366,6 +494,7 @@ export function ElementInspector({ elements, media }: { elements: SlideElement[]
       {allText && el.type === 'text' && <TextSection el={el} />}
       {!many && el.type === 'shape' && <ShapeSection el={el} />}
       {!many && (el.type === 'image' || el.type === 'video') && <MediaSection el={el} media={media} />}
+      {!many && <AnimationSection el={el} />}
     </>
   )
 }
@@ -461,6 +590,7 @@ export function SlideInspector({ project, target, slide }: { project: Project; t
           )}
         </Row>
       </Section>
+      <AnimationOrderSection slide={slide} target={target} />
       {pres && (
         <Section title="Presentation playback">
           <AutoAdvanceRows presentationId={pres.id} />

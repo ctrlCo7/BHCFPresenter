@@ -7,6 +7,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'r
 import type { Background, CanvasSize, Id, MediaAsset, Rect, Slide, SlideElement, TextElement } from '@shared/model/types'
 import { boundsOf } from '../../engine/elementOps'
 import { SlideContent } from '../../render/SlideRenderer'
+import { animatedElements } from '@shared/model/animations'
 import { currentDrag } from '../../services/dragState'
 import { setFocusZone } from '../../services/focusZones'
 import { ui, useUiStore } from '../../store/uiStore'
@@ -276,6 +277,8 @@ export function EditorCanvas({
   const single = selectedIds.length === 1 ? display.elements.find((x) => x.id === selectedIds[0]) : undefined
   const editing = editingId ? (display.elements.find((x) => x.id === editingId) as TextElement | undefined) : undefined
   const hiddenIds = useMemo(() => (editingId ? new Set([editingId]) : undefined), [editingId])
+  // Animation order numbers, shown on the slide like PowerPoint does.
+  const animOrder = useMemo(() => new Map(animatedElements(display).map((el, i) => [el.id, i + 1])), [display])
 
   return (
     <div
@@ -333,6 +336,11 @@ export function EditorCanvas({
                   </>
                 )}
                 {editing?.id === el.id && <InlineTextEditor el={editing} scale={scale} onDone={() => setEditingId(null)} />}
+                {animOrder.has(el.id) && (
+                  <span className="el-anim-badge" title={`Animation ${animOrder.get(el.id)}`}>
+                    {animOrder.get(el.id)}
+                  </span>
+                )}
               </div>
             )
           )}

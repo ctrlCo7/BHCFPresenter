@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createPresentation, createProject, createSlide } from './factory'
-import { normalizeProject, ProjectFormatError } from './normalize'
+import { normalizePresentation, normalizeProject, ProjectFormatError } from './normalize'
 import type { Project, Profile } from './types'
 
 const active = (p: Project): Profile => p.profiles[p.activeProfileId] as Profile
@@ -50,5 +50,19 @@ describe('normalizeProject', () => {
     }
     const { project } = normalizeProject(p)
     expect(Object.keys(project.media)).toEqual(['ok'])
+  })
+})
+
+describe('slide animations on load', () => {
+  it('turns 1.0.14 "reveal lines one by one" into a by-line animation and numbers the order', () => {
+    const slide = createSlide({ width: 1920, height: 1080 }, 'One\nTwo')
+    const text = { ...slide.elements[0], build: 'lines', buildEffect: 'zoom' }
+    const shape = { ...slide.elements[0], id: 'shape', animation: { effect: 'wipe', trigger: 'after', order: 7, durationMs: 300, delayMs: 0 } }
+    const raw = { ...slide, elements: [text, shape] }
+    const result = normalizePresentation({ ...createPresentation('Talk'), slides: [raw] })
+    const [a, b] = result?.presentation.slides[0]?.elements ?? []
+    expect(b?.animation).toMatchObject({ effect: 'wipe', trigger: 'after', order: 1 })
+    expect(a?.animation).toMatchObject({ effect: 'zoom', trigger: 'click', byLine: true, order: 2 })
+    expect(a && 'build' in a).toBe(false)
   })
 })

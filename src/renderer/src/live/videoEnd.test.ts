@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createProject } from '@shared/model/factory'
 import type { MediaAsset } from '@shared/model/types'
-import { loadProject, unloadProject } from '../store/projectStore'
+import { loadProject, unloadProject, useProjectStore } from '../store/projectStore'
 import { mediaSetLoop, playMedia, tickMedia } from './liveActions'
 import { live } from './liveStore'
 
@@ -70,6 +70,22 @@ describe('when a video ends', () => {
     tickMedia()
     expect(live.get().media?.mediaId).toBe('clip')
     vi.setSystemTime(1_000_000 + 25_000 + 5_100)
+    tickMedia()
+    expect(live.get().media).toBeNull()
+  })
+})
+
+describe('a video with an end time', () => {
+  it('starts at its start time and clears at its end time', () => {
+    const p = useProjectStore.getState().project
+    if (!p) throw new Error('no project')
+    loadProject({ project: { ...p, media: { ...p.media, clip: { ...asset('clip', 'video', 10), startSec: 2, endSec: 4 } } }, path: 'C:/x', repairs: [], recoveredFrom: null })
+    playMedia('clip')
+    expect(live.get().media?.anchorPos).toBe(2)
+    vi.setSystemTime(1_000_000 + 1_500)
+    tickMedia()
+    expect(live.get().media).not.toBeNull()
+    vi.setSystemTime(1_000_000 + 2_100)
     tickMedia()
     expect(live.get().media).toBeNull()
   })

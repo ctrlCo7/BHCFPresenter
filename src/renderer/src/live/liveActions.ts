@@ -1,8 +1,8 @@
 /** Live operations: take, next/previous (across playlist items), clear, black, logo, media, overlays, timers. */
-import { mediaPosition } from '@shared/live'
-import type { Background, Id, MediaFit, PlaylistEntry, Presentation, Project, Slide, TransitionSpec } from '@shared/model/types'
+import { clipRange, mediaPosition } from '@shared/live'
+import type { Background, Id, MediaAsset, MediaFit, PlaylistEntry, Presentation, Project, Slide, TransitionSpec } from '@shared/model/types'
 import { elapsedMs, idleRuntime } from '@shared/timers'
-import { slidePointCount } from '@shared/model/points'
+import { slideClicks } from '@shared/model/animations'
 import { toast } from '../store/overlayStore'
 import { useProjectStore } from '../store/projectStore'
 import { ui } from '../store/uiStore'
@@ -30,8 +30,8 @@ function syncUi(cursor: LiveCursor): void {
 
 /**
  * Puts a slide on screen. The playlist context defaults to the playlist entry the operator is viewing.
- * `points`: on a slide whose text builds line by line, 'start' shows no points yet (Next reveals
- * them one by one); 'end' shows them all (going back to it with Previous).
+ * `points`: on a slide with animations, 'start' shows only what appears by itself (Next then plays
+ * each click); 'end' shows everything at once (going back to it with Previous).
  */
 export function take(presentationId: Id, slideId: Id, context?: PlaylistContext | null, points: 'start' | 'end' = 'start'): void {
   const p = project()
@@ -45,8 +45,8 @@ export function take(presentationId: Id, slideId: Id, context?: PlaylistContext 
     ctx = entry?.kind === 'presentation' && entry.presentationId === presentationId && sel ? sel : null
   }
   const cursor: LiveCursor = { presentationId, slideId, context: ctx }
-  const buildStep = points === 'end' ? slidePointCount(target) : 0
-  live.set((s) => ({ cursor, last: cursor, takeId: s.takeId + 1, takenAt: Date.now(), buildStep, logo: false, heldBackground: null, capture: null, overlays: withoutScreens(s.overlays) }))
+  const buildStep = points === 'end' ? slideClicks(target) : 0
+  live.set((s) => ({ cursor, last: cursor, takeId: s.takeId + 1, takenAt: Date.now(), buildStep, buildAnimate: points === 'start', logo: false, heldBackground: null, capture: null, overlays: withoutScreens(s.overlays) }))
   syncUi(cursor)
 }
 
@@ -149,18 +149,18 @@ function step(dir: 1 | -1): void {
     return
   }
   const index = pres.slides.findIndex((x) => x.id === cursor.slideId)
-  // Points that build line by line: Next reveals the next one, Previous hides the last one,
-  // before moving to another slide.
+  // Slide animations: Next plays the next click, Previous hides the last one, before moving to
+  // another slide.
   const current = pres.slides[index]
   if (s.cursor && current) {
-    const total = slidePointCount(current)
+    const total = slideClicks(current)
     const step = Math.min(s.buildStep, total)
     if (dir === 1 && step < total) {
-      live.set({ buildStep: step + 1, takenAt: Date.now() })
+      live.set({ buildStep: step + 1, buildAnimate: true, takenAt: Date.now() })
       return
     }
     if (dir === -1 && step > 0) {
-      live.set({ buildStep: step - 1, takenAt: Date.now() })
+      live.set({ buildStep: step - 1, buildAnimate: false, takenAt: Date.now() })
       return
     }
   }
@@ -219,6 +219,11 @@ export function toggleLogo(): void {
 
 let cueSeq = 0
 
+/** A media item's start / end trim, as carried by its cue. */
+function trimOf(asset: MediaAsset): { startSec?: number; endSec?: number } {
+  return { ...(asset.startSec ? { startSec: asset.startSec } : {}), ...(asset.endSec ? { endSec: asset.endSec } : {}) }
+}
+
 export function playMedia(mediaId: Id, context: PlaylistContext | null = null, loop = false): void {
   const asset = project()?.media[mediaId]
   if (!asset) return
@@ -227,12 +232,14 @@ export function playMedia(mediaId: Id, context: PlaylistContext | null = null, l
       cueId: ++cueSeq,
       mediaId,
       playing: asset.kind !== 'image',
-      anchorPos: 0,
+      // Start / end set in Inspect.
+      anchorPos: clipRange(asset, asset.durationSec).start,
       anchorAt: Date.now(),
       loop,
       volume: s.media?.volume ?? 1,
       muted: false,
-      fit: 'contain'
+      fit: 'contain',
+      ...trimOf(asset)
     },
     mediaContext: context,
     // A video/image cue replaces the slide on screen; audio plays underneath it.
@@ -276,7 +283,18 @@ export function playBackground(mediaId: Id): void {
   const asset = project()?.media[mediaId]
   if (!asset || asset.kind === 'audio') return
   live.set((s) => ({
-    bgMedia: { cueId: ++cueSeq, mediaId, playing: asset.kind === 'video', anchorPos: 0, anchorAt: Date.now(), loop: true, volume: 1, muted: true, fit: 'cover' },
+    bgMedia: {
+      cueId: ++cueSeq,
+      mediaId,
+      playing: asset.kind === 'video',
+      anchorPos: clipRange(asset, asset.durationSec).start,
+      anchorAt: Date.now(),
+      loop: true,
+      volume: 1,
+      muted: true,
+      fit: 'cover',
+      ...trimOf(asset)
+    },
     // A full-screen cue would hide the new background; stop it.
     media: s.media && project()?.media[s.media.mediaId]?.kind !== 'audio' ? null : s.media
   }))
@@ -310,9 +328,9 @@ export function mediaPause(): void {
 
 export function mediaPlay(): void {
   updateMedia((now, pos) => {
-    const d = duration()
-    // Restart a finished, non-looping cue.
-    return { playing: true, anchorPos: d && pos >= d - 0.05 ? 0 : pos, anchorAt: now }
+    const { start, end } = clipRange(live.get().media ?? {}, duration())
+    // Restart a finished, non-looping cue (from its start time).
+    return { playing: true, anchorPos: end !== null && pos >= end - 0.05 ? start : pos, anchorAt: now }
   })
 }
 
@@ -348,7 +366,8 @@ export function tickMedia(): void {
   const m = live.get().media
   if (!m || !m.playing || m.loop) return
   const d = duration()
-  if (d && mediaPosition(m, Date.now(), d) >= d) {
+  const end = clipRange(m, d).end
+  if (end !== null && mediaPosition(m, Date.now(), d) >= end) {
     // A finished video (or audio) clears its cue: the media fades out to black
     // (or to the live background / slide underneath, if one is up).
     mediaStop()

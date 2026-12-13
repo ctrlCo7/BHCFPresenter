@@ -67,6 +67,24 @@ export interface ElementBase {
   locked: boolean
   hidden: boolean
   shadow: Shadow | null
+  /** Entrance animation during live (see shared/model/animations.ts) */
+  animation?: ElementAnimation
+}
+
+export type AnimationEffect = 'fade' | 'rise' | 'drop' | 'left' | 'right' | 'zoom' | 'wipe'
+/** click = on the next click; with = together with the previous animation; after = once it has finished */
+export type AnimationTrigger = 'click' | 'with' | 'after'
+
+export interface ElementAnimation {
+  effect: AnimationEffect
+  trigger: AnimationTrigger
+  /** Position in the slide's animation order (1 = first) */
+  order: number
+  durationMs: number
+  /** Wait before starting (ms) */
+  delayMs: number
+  /** Text: one line (point) at a time, each on its own click */
+  byLine?: boolean
 }
 
 export type TextAlign = 'left' | 'center' | 'right' | 'justify'
@@ -103,13 +121,7 @@ export interface TextElement extends ElementBase {
   autoFit: boolean
   /** Show text that does not fit outside the box instead of cutting it off (as PowerPoint does) */
   overflow?: boolean
-  /** 'lines': during live, each line (point) appears on the next click instead of all at once */
-  build?: 'lines'
-  /** How each point appears */
-  buildEffect?: PointEffect
 }
-
-export type PointEffect = 'fade' | 'rise' | 'left' | 'zoom'
 
 export interface ImageElement extends ElementBase {
   type: 'image'
@@ -272,6 +284,10 @@ export interface MediaAsset {
   /** Poster image file name inside media/.thumbs (videos) */
   thumbnail: string | null
   importedAt: IsoDate
+  /** Video / audio: where playback starts (seconds), set in Inspect; missing = the beginning */
+  startSec?: number
+  /** Video / audio: where playback stops (seconds); missing = the end of the file */
+  endSec?: number
 }
 
 /** What a media playlist holds: one kind of media, or backgrounds (images and videos). */

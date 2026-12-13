@@ -6,6 +6,7 @@
  * references are repaired. Every repair is reported so the UI can tell the user.
  */
 import { isValidMediaFileName } from '../media'
+import { DEFAULT_ANIMATION_MS, renumberAnimations } from './animations'
 import { createMediaPlaylist, createProfile, DEFAULT_PROFILE_NAMES, defaultBackground, defaultMediaPlaylists, defaultProjectSettings, defaultTextStyle, defaultTransition, isTimerScreen, nowIso } from './factory'
 import {
   PROJECT_FORMAT,
@@ -13,6 +14,7 @@ import {
   MEDIA_PLAYLIST_KINDS,
   mediaPlaylistAccepts,
   type Background,
+  type ElementAnimation,
   type Folder,
   type Id,
   type MediaAsset,
@@ -125,6 +127,32 @@ export function normTextStyle(v: unknown, base: TextStyle = defaultTextStyle()):
   }
 }
 
+const EFFECTS = ['fade', 'rise', 'drop', 'left', 'right', 'zoom', 'wipe'] as const
+
+/**
+ * An element's entrance animation. Text saved by 1.0.14–1.0.16 with "Reveal lines one by one"
+ * (build: 'lines') becomes a by-line animation.
+ */
+function animationOf(v: Record<string, unknown>): { animation?: ElementAnimation } {
+  const a = isObj(v.animation) ? v.animation : null
+  if (a) {
+    return {
+      animation: {
+        effect: oneOf(a.effect, EFFECTS, 'fade'),
+        trigger: oneOf(a.trigger, ['click', 'with', 'after'] as const, 'click'),
+        order: num(a.order, 1000),
+        durationMs: clamp(num(a.durationMs, DEFAULT_ANIMATION_MS), 50, 20000),
+        delayMs: clamp(num(a.delayMs, 0), 0, 60000),
+        ...(a.byLine === true && v.type === 'text' ? { byLine: true } : {})
+      }
+    }
+  }
+  if (v.type === 'text' && v.build === 'lines') {
+    return { animation: { effect: oneOf(v.buildEffect, EFFECTS, 'rise'), trigger: 'click', order: 1000, durationMs: 550, delayMs: 0, byLine: true } }
+  }
+  return {}
+}
+
 function normElement(v: unknown): SlideElement | null {
   if (!isObj(v) || typeof v.id !== 'string') return null
   const f = isObj(v.frame) ? v.frame : {}
@@ -145,7 +173,8 @@ function normElement(v: unknown): SlideElement | null {
           offsetX: num(sh.offsetX, 0),
           offsetY: num(sh.offsetY, 4)
         }
-      : null
+      : null,
+    ...animationOf(v)
   }
   switch (v.type) {
     case 'text':
@@ -157,8 +186,7 @@ function normElement(v: unknown): SlideElement | null {
         padding: Math.max(0, num(v.padding, 0)),
         fill: typeof v.fill === 'string' ? v.fill : null,
         autoFit: bool(v.autoFit, true),
-        ...(v.overflow === true ? { overflow: true } : {}),
-        ...(v.build === 'lines' ? { build: 'lines' as const, buildEffect: oneOf(v.buildEffect, ['fade', 'rise', 'left', 'zoom'] as const, 'rise') } : {})
+        ...(v.overflow === true ? { overflow: true } : {})
       }
     case 'image':
       if (typeof v.mediaId !== 'string') return null
@@ -203,7 +231,7 @@ function normSlide(v: unknown, repairs: string[], ctx: string): Slide | null {
   const rawEls = Array.isArray(v.elements) ? v.elements : []
   const elements = rawEls.map(normElement).filter((e): e is SlideElement => e !== null)
   if (elements.length !== rawEls.length) repairs.push(`Dropped ${rawEls.length - elements.length} unreadable element(s) in ${ctx}.`)
-  return {
+  const slide: Slide = {
     id: v.id,
     label: str(v.label, ''),
     color: typeof v.color === 'string' ? v.color : null,
@@ -215,6 +243,8 @@ function normSlide(v: unknown, repairs: string[], ctx: string): Slide | null {
     enabled: bool(v.enabled, true),
     ...(typeof v.advanceAfterSec === 'number' && v.advanceAfterSec >= 0 ? { advanceAfterSec: clampSeconds(v.advanceAfterSec) } : {})
   }
+  renumberAnimations(slide)
+  return slide
 }
 
 /** Auto-advance seconds: 0 (never) up to an hour, to a tenth of a second. */
@@ -331,6 +361,14 @@ function normPresentation(id: Id, v: unknown, repairs: string[]): Presentation |
   }
 }
 
+/** Start / end trim of a video or audio file (only valid, positive values are kept). */
+function trimOf(v: Record<string, unknown>): { startSec?: number; endSec?: number } {
+  const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0
+  const start = ok(v.startSec) && v.startSec > 0 ? v.startSec : undefined
+  const end = ok(v.endSec) && v.endSec > (start ?? 0) ? v.endSec : undefined
+  return { ...(start !== undefined ? { startSec: start } : {}), ...(end !== undefined ? { endSec: end } : {}) }
+}
+
 function normMedia(id: Id, v: unknown): MediaAsset | null {
   if (!isObj(v) || typeof v.fileName !== 'string' || v.fileName.length === 0) return null
   // fileName must be a bare name inside the media directory — never a path — or one inside
@@ -350,7 +388,8 @@ function normMedia(id: Id, v: unknown): MediaAsset | null {
     height: nullableNum(v.height),
     durationSec: nullableNum(v.durationSec),
     thumbnail: typeof v.thumbnail === 'string' && /^[\w.-]+$/.test(v.thumbnail) ? v.thumbnail : null,
-    importedAt: str(v.importedAt, nowIso())
+    importedAt: str(v.importedAt, nowIso()),
+    ...trimOf(v)
   }
 }
 

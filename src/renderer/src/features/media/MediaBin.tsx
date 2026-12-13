@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarDays, CalendarPlus, Sparkles, Clapperboard, Film, FolderInput, Image as ImageIcon, ImagePlus, ListMinus, ListMusic, ListPlus, Music, Pencil, Play, Repeat, Trash2, Upload, Wallpaper } from 'lucide-react'
+import { BadgeCheck, CalendarDays, Scissors, SlidersHorizontal, CalendarPlus, Sparkles, Clapperboard, Film, FolderInput, Image as ImageIcon, ImagePlus, ListMinus, ListMusic, ListPlus, Music, Pencil, Play, Repeat, Trash2, Upload, Wallpaper } from 'lucide-react'
 import { memo, useMemo, useRef, useState, type ReactElement } from 'react'
 import { mediaUrl, thumbnailUrl } from '@shared/media'
 import { mediaPlaylistAccepts, type Id, type MediaAsset, type MediaPlaylist, type Project } from '@shared/model/types'
@@ -29,6 +29,7 @@ import { useLiveStore } from '../../live/liveStore'
 import { deleteMedia, formatBytes, formatDuration, importMedia, renameMedia, setAsLogo } from './mediaActions'
 import { activeProfile, profilePlaylists } from '../../engine/tree'
 import { addPlaylistEntries, hiddenFromAllMedia } from '../../engine/projectOps'
+import { openMediaInspector, trimLabel } from './MediaInspector'
 import './media.css'
 
 const KIND_ICON = { image: ImageIcon, video: Film, audio: Music } as const
@@ -67,7 +68,8 @@ const MediaTile = memo(function MediaTile({
   onDropTile: (e: React.DragEvent, asset: MediaAsset) => void
 }): ReactElement {
   const Icon = KIND_ICON[asset.kind]
-  const meta = [asset.width && asset.height ? `${asset.width}×${asset.height}` : null, formatDuration(asset.durationSec) || null, formatBytes(asset.sizeBytes)]
+  const trim = trimLabel(asset)
+  const meta = [asset.width && asset.height ? `${asset.width}×${asset.height}` : null, formatDuration(asset.durationSec) || null, formatBytes(asset.sizeBytes), trim ? `plays ${trim}` : null]
     .filter(Boolean)
     .join(' · ')
   return (
@@ -96,6 +98,11 @@ const MediaTile = memo(function MediaTile({
         <span className="media-kind">
           <Icon size={11} />
           {asset.durationSec !== null && <span>{formatDuration(asset.durationSec)}</span>}
+          {trim && (
+            <span className="media-trim" title={`Plays ${trim} (set in Inspect)`}>
+              <Scissors size={10} />
+            </span>
+          )}
         </span>
         {asset.kind !== 'image' && (
           <button
@@ -318,6 +325,12 @@ export function MediaBin(): ReactElement {
           ]
         : []),
       { type: 'separator' },
+      {
+        label: asset.kind === 'image' ? 'Inspect…' : 'Inspect / Set Start & End…',
+        icon: <SlidersHorizontal size={14} />,
+        disabled: ids.length !== 1,
+        onSelect: () => openMediaInspector(asset.id)
+      },
       { label: 'Rename…', icon: <Pencil size={14} />, disabled: ids.length !== 1, shortcut: shortcutLabel('edit.rename'), onSelect: () => void renameMedia(asset.id) },
       { label: ids.length > 1 ? `Remove ${ids.length} Items…` : 'Remove…', icon: <Trash2 size={14} />, danger: true, shortcut: shortcutLabel('edit.delete'), onSelect: () => void deleteMedia(ids) }
     ]

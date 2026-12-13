@@ -381,3 +381,96 @@
 .apply-all-scope input {
   accent-color: var(--accent);
 }
+
+/* Animations */
+.el-anim-badge {
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+}
+.anim-order {
+  min-width: 52px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.anim-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.anim-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.anim-num {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.anim-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+}
+.anim-name:hover {
+  background: var(--bg-3);
+}
+.anim-name b,
+.anim-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anim-name b {
+  font-size: 12px;
+  font-weight: 600;
+}
+.anim-name span {
+  font-size: 11px;
+}
+.anim-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.anim-preview-stage {
+  cursor: pointer;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #000;
+}
+.anim-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
