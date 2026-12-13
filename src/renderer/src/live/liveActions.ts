@@ -1,5 +1,5 @@
 /** Live operations: take, next/previous (across playlist items), clear, black, logo, media, overlays, timers. */
-import { clipRange, mediaPosition } from '@shared/live'
+import { clipRange, MEDIA_START_LEAD_MS, mediaPosition } from '@shared/live'
 import type { Background, Id, MediaAsset, MediaFit, PlaylistEntry, Presentation, Project, Slide, TransitionSpec } from '@shared/model/types'
 import { elapsedMs, idleRuntime } from '@shared/timers'
 import { slideClicks } from '@shared/model/animations'
@@ -234,7 +234,8 @@ export function playMedia(mediaId: Id, context: PlaylistContext | null = null, l
       playing: asset.kind !== 'image',
       // Start / end set in Inspect.
       anchorPos: clipRange(asset, asset.durationSec).start,
-      anchorAt: Date.now(),
+      // A short lead so every window has the file loaded and starts at the same moment.
+      anchorAt: Date.now() + (asset.kind === 'image' ? 0 : MEDIA_START_LEAD_MS),
       loop,
       volume: s.media?.volume ?? 1,
       muted: false,
@@ -288,7 +289,7 @@ export function playBackground(mediaId: Id): void {
       mediaId,
       playing: asset.kind === 'video',
       anchorPos: clipRange(asset, asset.durationSec).start,
-      anchorAt: Date.now(),
+      anchorAt: Date.now() + (asset.kind === 'video' ? MEDIA_START_LEAD_MS : 0),
       loop: true,
       volume: 1,
       muted: true,

@@ -11,6 +11,9 @@ import { app, protocol } from 'electron'
 import { MEDIA_PROTOCOL, mediaTypeFor, PW_BACKGROUNDS_DIR } from '../../shared/media'
 import { isInside } from '../util/fsx'
 
+/** Bytes read from disk at a time when streaming media to a player. */
+const READ_CHUNK = 1024 * 1024
+
 /** Must run before app 'ready'. */
 export function registerMediaScheme(): void {
   protocol.registerSchemesAsPrivileged([
@@ -89,7 +92,8 @@ export function handleMediaProtocol(getMediaDir: () => string | null, getLibrary
       if (!range) {
         return new Response(null, { status: 416, headers: { ...baseHeaders, 'Content-Range': `bytes */${size}` } })
       }
-      const stream = createReadStream(filePath, { start: range.start, end: range.end })
+      // Large reads: far fewer round trips to the player than the default 64 KB chunks.
+      const stream = createReadStream(filePath, { start: range.start, end: range.end, highWaterMark: READ_CHUNK })
       return new Response(Readable.toWeb(stream) as ReadableStream, {
         status: 206,
         headers: {
@@ -100,7 +104,7 @@ export function handleMediaProtocol(getMediaDir: () => string | null, getLibrary
       })
     }
 
-    const stream = createReadStream(filePath)
+    const stream = createReadStream(filePath, { highWaterMark: READ_CHUNK })
     return new Response(Readable.toWeb(stream) as ReadableStream, {
       status: 200,
       headers: { ...baseHeaders, 'Content-Length': String(size) }

@@ -124,9 +124,17 @@ export function clipRange(m: Pick<MediaPlayback, 'startSec' | 'endSec'>, duratio
   return { start, end }
 }
 
+/**
+ * A new video or audio cue starts this long after it is cued, so every window (outputs and the
+ * Program monitor) can load the file and start together, instead of starting late and then
+ * jumping forward to catch up (which made playback stutter).
+ */
+export const MEDIA_START_LEAD_MS = 400
+
 /** Current playback position in seconds (wrapped between the trims when looping). */
 export function mediaPosition(m: MediaPlayback, now: number, durationSec: number | null): number {
-  const raw = m.playing ? m.anchorPos + (now - m.anchorAt) / 1000 : m.anchorPos
+  // Before anchorAt (a cue's start lead) the position stays at its starting point.
+  const raw = m.playing ? m.anchorPos + Math.max(0, now - m.anchorAt) / 1000 : m.anchorPos
   const { start, end } = clipRange(m, durationSec)
   if (end !== null && end > start) {
     if (m.loop) {

@@ -40,3 +40,11 @@ describe('start and end times (Inspect)', () => {
     expect(clipRange({ endSec: 30 }, null)).toEqual({ start: 0, end: 30 })
   })
 })
+
+describe('start lead', () => {
+  it('holds the start position until the cue starts', () => {
+    const m = cue({ anchorPos: 3, anchorAt: 1_000 })
+    expect(mediaPosition(m, 600, 60)).toBe(3)
+    expect(mediaPosition(m, 2_000, 60)).toBe(4)
+  })
+})

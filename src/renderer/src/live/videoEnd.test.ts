@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MEDIA_START_LEAD_MS } from '@shared/live'
 import { createProject } from '@shared/model/factory'
 import type { MediaAsset } from '@shared/model/types'
 import { loadProject, unloadProject, useProjectStore } from '../store/projectStore'
@@ -39,7 +40,8 @@ describe('when a video ends', () => {
     vi.setSystemTime(1_000_000 + 5_000)
     tickMedia()
     expect(live.get().media?.mediaId).toBe('clip')
-    vi.setSystemTime(1_000_000 + 10_100)
+    // Ten seconds of video after the start lead.
+    vi.setSystemTime(1_000_000 + MEDIA_START_LEAD_MS + 10_100)
     tickMedia()
     expect(live.get().media).toBeNull()
     // Black comes from an empty program, not the Black button: the next take shows normally.
@@ -48,7 +50,7 @@ describe('when a video ends', () => {
 
   it('stops finished audio too, but never ends a looping video', () => {
     playMedia('song')
-    vi.setSystemTime(1_000_000 + 5_100)
+    vi.setSystemTime(1_000_000 + MEDIA_START_LEAD_MS + 5_100)
     tickMedia()
     expect(live.get().media).toBeNull()
 
@@ -61,15 +63,15 @@ describe('when a video ends', () => {
 
   it('keeps a video started with Loop going, and ends it once looping is turned off', () => {
     playMedia('clip', null, true)
-    vi.setSystemTime(1_000_000 + 25_000)
+    vi.setSystemTime(1_000_000 + MEDIA_START_LEAD_MS + 25_000)
     tickMedia()
     expect(live.get().media).toMatchObject({ mediaId: 'clip', loop: true })
     // 25 s in is 5 s into the third pass; turned off there, it plays to the end of that pass.
     mediaSetLoop(false)
-    vi.setSystemTime(1_000_000 + 25_000 + 4_000)
+    vi.setSystemTime(1_000_000 + MEDIA_START_LEAD_MS + 25_000 + 4_000)
     tickMedia()
     expect(live.get().media?.mediaId).toBe('clip')
-    vi.setSystemTime(1_000_000 + 25_000 + 5_100)
+    vi.setSystemTime(1_000_000 + MEDIA_START_LEAD_MS + 25_000 + 5_100)
     tickMedia()
     expect(live.get().media).toBeNull()
   })
@@ -82,10 +84,10 @@ describe('a video with an end time', () => {
     loadProject({ project: { ...p, media: { ...p.media, clip: { ...asset('clip', 'video', 10), startSec: 2, endSec: 4 } } }, path: 'C:/x', repairs: [], recoveredFrom: null })
     playMedia('clip')
     expect(live.get().media?.anchorPos).toBe(2)
-    vi.setSystemTime(1_000_000 + 1_500)
+    vi.setSystemTime(1_000_000 + MEDIA_START_LEAD_MS + 1_500)
     tickMedia()
     expect(live.get().media).not.toBeNull()
-    vi.setSystemTime(1_000_000 + 2_100)
+    vi.setSystemTime(1_000_000 + MEDIA_START_LEAD_MS + 2_100)
     tickMedia()
     expect(live.get().media).toBeNull()
   })
